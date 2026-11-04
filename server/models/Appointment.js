@@ -30,22 +30,22 @@ async function expireStaleHolds() {
 }
 
 const Appointment = {
-    async create({ patient_id, doctor_id, scheduled_at, reason, amount_paid = null }) {
+    async create({ patient_id, doctor_id, scheduled_at, reason, amount_paid = null, consultation_mode = 'in_person' }) {
         const payment_status = amount_paid != null ? 'paid' : 'pending';
         const [result] = await pool.query(
-            `INSERT INTO appointments (patient_id, doctor_id, scheduled_at, reason, amount_paid, payment_status)
-             VALUES (?, ?, ?, ?, ?, ?)`,
-            [patient_id, doctor_id, scheduled_at, reason || null, amount_paid, payment_status]
+            `INSERT INTO appointments (patient_id, doctor_id, scheduled_at, reason, amount_paid, payment_status, consultation_mode)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [patient_id, doctor_id, scheduled_at, reason || null, amount_paid, payment_status, consultation_mode]
         );
         return fetchById(result.insertId);
     },
 
-    async createWithPayment({ patient_id, doctor_id, scheduled_at, reason, amount_paid, razorpay_order_id }) {
+    async createWithPayment({ patient_id, doctor_id, scheduled_at, reason, amount_paid, razorpay_order_id, consultation_mode = 'in_person' }) {
         const [result] = await pool.query(
             `INSERT INTO appointments
-                (patient_id, doctor_id, scheduled_at, reason, amount_paid, payment_status, razorpay_order_id)
-             VALUES (?, ?, ?, ?, ?, 'created', ?)`,
-            [patient_id, doctor_id, scheduled_at, reason || null, amount_paid, razorpay_order_id]
+                (patient_id, doctor_id, scheduled_at, reason, amount_paid, payment_status, razorpay_order_id, consultation_mode)
+             VALUES (?, ?, ?, ?, ?, 'created', ?, ?)`,
+            [patient_id, doctor_id, scheduled_at, reason || null, amount_paid, razorpay_order_id, consultation_mode]
         );
         return fetchById(result.insertId);
     },
