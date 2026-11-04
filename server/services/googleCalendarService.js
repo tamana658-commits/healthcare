@@ -62,6 +62,7 @@ async function createEvent({ appointment, patient, doctor }) {
     const lines = [
         `Doctor: Dr. ${doctor.name}${doctor.specialty ? ` (${doctor.specialty})` : ''}`,
         `Patient: ${patient.name}`,
+        `Type: ${appointment.consultation_mode === 'online' ? 'Online consultation (via ApolloCare chat)' : 'In-clinic visit'}`,
     ];
     if (appointment.reason) lines.push(`Reason: ${appointment.reason}`);
     lines.push('Booked on ApolloCare');

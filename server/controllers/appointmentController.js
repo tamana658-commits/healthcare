@@ -57,6 +57,11 @@ exports.createAppointmentPaymentOrder = async (req, res) => {
         if (!doctor_id || !scheduled_at) {
             return res.status(400).json({ message: 'doctor_id and scheduled_at are required.' });
         }
+        // 'in_person' (default) or 'online'.
+        const consultation_mode = req.body.consultation_mode === undefined ? 'in_person' : req.body.consultation_mode;
+        if (!['in_person', 'online'].includes(consultation_mode)) {
+            return res.status(400).json({ message: 'consultation_mode must be "in_person" or "online".' });
+        }
         if (reason && String(reason).length > 255) {
             return res.status(400).json({ message: 'Reason must be 255 characters or fewer.' });
         }
@@ -104,6 +109,7 @@ exports.createAppointmentPaymentOrder = async (req, res) => {
                 scheduled_at,
                 reason,
                 amount_paid: null,
+                consultation_mode,
             });
 
             // Booking is final the moment this row exists — fire the three
@@ -147,6 +153,7 @@ exports.createAppointmentPaymentOrder = async (req, res) => {
             reason,
             amount_paid: doctor.consultation_fee,
             razorpay_order_id: razorpayOrder.id,
+            consultation_mode,
         });
 
         // NOTE: no email here on purpose — this appointment is only a

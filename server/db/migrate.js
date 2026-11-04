@@ -22,6 +22,8 @@ const migrations = [
     ['017_create_password_resets', require('./migrations/017_create_password_resets')],
     ['018_order_tracking', require('./migrations/018_order_tracking')],
     ['019_add_google_event_id', require('./migrations/019_add_google_event_id')],
+    ['020_add_consultation_mode', require('./migrations/020_add_consultation_mode')],
+
 
 ];
 

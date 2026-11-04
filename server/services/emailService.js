@@ -29,16 +29,12 @@ function oneLine(value) {
 // mail error. Do not `await` this in a way that blocks the HTTP response —
 // call it and move on. Every internal error is caught and logged, never
 // thrown back to the caller.
-function sendMail({ to, subject, html, ics }) {
+function sendMail({ to, subject, html }) {
     if (!to) {
         console.warn(`Mailer: skipped "${subject}" — no recipient address provided.`);
         return;
     }
-    const message = { from: FROM_ADDRESS, to, subject, html };
-    // An optional calendar invite: Gmail, Apple Calendar and Outlook show
-    // an "Add to calendar" button for it.
-    if (ics) message.icalEvent = { method: 'PUBLISH', content: ics };
-    transporter.sendMail(message)
+    transporter.sendMail({ from: FROM_ADDRESS, to, subject, html })
         .then(() => {
             console.log(`Mailer: sent "${subject}" to ${to}`);
         })
@@ -56,51 +52,6 @@ function formatWhen(scheduledAt) {
         hour: '2-digit',
         minute: '2-digit',
     });
-}
-
-// ---- Calendar invite (.ics) for booked appointments ----
-// Times are written WITHOUT a timezone letter ("floating"), so the event
-// shows at the same clock time the email states, whatever calendar app or
-// timezone the person uses. Appointments have no stored length, so every
-// event is 30 minutes long.
-const APPOINTMENT_MINUTES = 30;
-
-function icsStamp(d) {
-    const p = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}00`;
-}
-
-function icsText(value) {
-    return String(value ?? '')
-        .replace(/\\/g, '\\\\')
-        .replace(/\r?\n/g, '\\n')
-        .replace(/,/g, '\\,')
-        .replace(/;/g, '\\;');
-}
-
-function buildAppointmentIcs({ appointment, summary, description }) {
-    const start = new Date(appointment.scheduled_at);
-    if (isNaN(start.getTime())) return null;
-    const end = new Date(start.getTime() + APPOINTMENT_MINUTES * 60 * 1000);
-    const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-
-    return [
-        'BEGIN:VCALENDAR',
-        'VERSION:2.0',
-        'PRODID:-//ApolloCare//Appointments//EN',
-        'CALSCALE:GREGORIAN',
-        'METHOD:PUBLISH',
-        'BEGIN:VEVENT',
-        `UID:appointment-${appointment.appointment_id}@apollocare`,
-        `DTSTAMP:${now}`,
-        `DTSTART:${icsStamp(start)}`,
-        `DTEND:${icsStamp(end)}`,
-        `SUMMARY:${icsText(summary)}`,
-        `DESCRIPTION:${icsText(description)}`,
-        'END:VEVENT',
-        'END:VCALENDAR',
-        '',
-    ].join('\r\n');
 }
 
 /**
@@ -128,24 +79,24 @@ function sendAppointmentBookedEmails({ appointment, patient, doctor }) {
     const reasonLine = appointment.reason
         ? `<p><strong>Reason:</strong> ${escapeHtml(appointment.reason)}</p>`
         : '';
-
-    const reasonText = appointment.reason ? `\nReason: ${appointment.reason}` : '';
+    const isOnline = appointment.consultation_mode === 'online';
+    const modeLine = `<p><strong>Visit type:</strong> ${isOnline ? 'Online consultation' : 'In-clinic visit'}</p>`;
+    const onlineNote = isOnline
+        ? '<p>This is an online consultation. At your appointment time, open <strong>Messages</strong> on ApolloCare to talk with the doctor.</p>'
+        : '';
 
     // --- Patient: booking confirmation ---
     sendMail({
         to: patient.email,
-        ics: buildAppointmentIcs({
-            appointment,
-            summary: `Appointment with Dr. ${doctor.name}`,
-            description: `${doctor.specialty}${reasonText}\nBooked on ApolloCare`,
-        }),
         subject: 'Your ApolloCare appointment is booked',
         html: `
             <p>Hi ${patientName},</p>
             <p>Your appointment with <strong>Dr. ${doctorName}</strong> (${specialty}) is booked.</p>
             <p><strong>When:</strong> ${when}</p>
+            ${modeLine}
             ${reasonLine}
             ${feeLine}
+            ${onlineNote}
             <p>You'll get another email once the doctor confirms.</p>
         `,
     });
@@ -153,16 +104,12 @@ function sendAppointmentBookedEmails({ appointment, patient, doctor }) {
     // --- Doctor: new booking alert ---
     sendMail({
         to: doctor.email,
-        ics: buildAppointmentIcs({
-            appointment,
-            summary: `Appointment with ${patient.name}`,
-            description: `Patient: ${patient.name}${reasonText}\nBooked on ApolloCare`,
-        }),
         subject: 'New appointment booked',
         html: `
             <p>Hi Dr. ${doctorName},</p>
             <p><strong>${patientName}</strong> just booked an appointment with you.</p>
             <p><strong>When:</strong> ${when}</p>
+            ${modeLine}
             ${reasonLine}
             <p>Log in to your dashboard to confirm or decline.</p>
         `,
@@ -177,6 +124,7 @@ function sendAppointmentBookedEmails({ appointment, patient, doctor }) {
             <p><strong>Patient:</strong> ${patientName} (${patientEmail})</p>
             <p><strong>Doctor:</strong> Dr. ${doctorName} (${specialty})</p>
             <p><strong>When:</strong> ${when}</p>
+            ${modeLine}
             ${feeLine}
         `,
     });
