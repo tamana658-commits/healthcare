@@ -1,0 +1,215 @@
+// src/components/Admin/AdminAnalytics.js
+import { useState, useEffect } from "react";
+import { API_BASE } from "../../config";
+
+function AdminAnalytics() {
+    const [data, setData] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    useEffect(() => {
+        async function fetchAnalytics() {
+            try {
+                const token = localStorage.getItem("token");
+                const res = await fetch(`${API_BASE}/admin/analytics`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                const result = await res.json();
+
+                if (res.ok) {
+                    setData(result);
+                } else {
+                    setError(result.message || "Could not load analytics.");
+                }
+            } catch (err) {
+                setError("Could not connect to server.");
+            } finally {
+                setLoading(false);
+            }
+        }
+        fetchAnalytics();
+    }, []);
+
+    if (loading) {
+        return <p style={styles.centerText}>Loading analytics...</p>;
+    }
+    if (error) {
+        return <p style={{ ...styles.centerText, color: "#DC2626" }}>{error}</p>;
+    }
+    if (!data) return null;
+
+    if (!data.revenue || !data.counts) {
+        return (
+            <p style={{ ...styles.centerText, color: "#DC2626" }}>
+                Analytics data came back in an unexpected format. Try restarting
+                the backend server, then refresh this page.
+            </p>
+        );
+    }
+
+    const { revenue, counts } = data;
+    const formatMoney = (n) => `₹${(n ?? 0).toLocaleString("en-IN")}`;
+
+    return (
+        <div>
+            {/* CHANGED — Total Revenue is now a single full-width banner
+                instead of a 4th card squeezed into the same row as the
+                three category breakdowns. Reads as "the headline number,
+                then the breakdown," rather than four same-sized boxes
+                competing for attention. */}
+            <div style={styles.totalBanner}>
+                <span style={styles.totalLabel}>Total Revenue</span>
+                <span style={styles.totalValue}>{formatMoney(revenue.total)}</span>
+                <span style={styles.totalSub}>Appointments + medicine orders + lab tests, combined</span>
+            </div>
+
+            <div style={styles.revenueGrid}>
+                <div style={styles.revenueCard}>
+                    <span style={styles.revenueLabel}>Appointment Revenue</span>
+                    <span style={styles.revenueValue}>{formatMoney(revenue.appointments)}</span>
+                    <span style={styles.revenueSub}>{counts.paidAppointments ?? 0} paid appointments</span>
+                </div>
+                <div style={styles.revenueCard}>
+                    <span style={styles.revenueLabel}>Medicine Order Revenue</span>
+                    <span style={styles.revenueValue}>{formatMoney(revenue.orders)}</span>
+                    <span style={styles.revenueSub}>{counts.paidOrders ?? 0} paid orders</span>
+                </div>
+                <div style={styles.revenueCard}>
+                    <span style={styles.revenueLabel}>Lab Test Revenue</span>
+                    <span style={styles.revenueValue}>{formatMoney(revenue.labTests)}</span>
+                    <span style={styles.revenueSub}>{counts.paidLabBookings ?? 0} paid bookings</span>
+                </div>
+            </div>
+
+            <div style={styles.divider} />
+
+            <h3 style={styles.sectionTitle}>At a Glance</h3>
+            <div style={styles.statsGrid}>
+                <div style={styles.statCard}>
+                    <span style={styles.statLabel}>Total Orders</span>
+                    <span style={styles.statValue}>{counts.totalOrders ?? 0}</span>
+                </div>
+                <div style={styles.statCard}>
+                    <span style={styles.statLabel}>Total Appointments</span>
+                    <span style={styles.statValue}>{counts.totalAppointments ?? 0}</span>
+                </div>
+                <div style={styles.statCard}>
+                    <span style={styles.statLabel}>Total Lab Tests</span>
+                    <span style={styles.statValue}>{counts.totalLabTests ?? 0}</span>
+                </div>
+                <div style={styles.statCard}>
+                    <span style={styles.statLabel}>Total Doctors</span>
+                    <span style={styles.statValue}>{counts.totalDoctors ?? 0}</span>
+                </div>
+                <div style={styles.statCard}>
+                    <span style={styles.statLabel}>Total Patients</span>
+                    <span style={styles.statValue}>{counts.totalPatients ?? 0}</span>
+                </div>
+                <div style={styles.statCard}>
+                    <span style={styles.statLabel}>Medicines Listed</span>
+                    <span style={styles.statValue}>{counts.totalMedicines ?? 0}</span>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+const styles = {
+    centerText: { color: "#6B7280", fontSize: "14px", padding: "20px 0" },
+
+    // NEW — full-width hero banner for the total figure.
+    totalBanner: {
+        background: "linear-gradient(135deg, #0B5FA5 0%, #4ca0ab 100%)",
+        borderRadius: "18px",
+        padding: "32px 36px",
+        boxShadow: "0 10px 28px rgba(11, 95, 165, 0.22)",
+        display: "flex",
+        flexDirection: "column",
+        gap: "8px",
+        marginBottom: "28px",
+    },
+    totalLabel: {
+        fontSize: "13.5px",
+        color: "rgba(255,255,255,0.85)",
+        fontWeight: 700,
+        textTransform: "uppercase",
+        letterSpacing: "0.6px",
+    },
+    totalValue: {
+        fontSize: "38px",
+        fontWeight: 700,
+        color: "#fff",
+        fontFamily: "'Poppins', sans-serif",
+        lineHeight: 1.15,
+    },
+    totalSub: { fontSize: "13px", color: "rgba(255,255,255,0.8)" },
+
+    // CHANGED — was minmax(220px,1fr) with 4 items; now exactly 3
+    // category cards with more room to breathe, larger gap.
+    revenueGrid: {
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+        gap: "20px",
+        marginBottom: "8px",
+    },
+    revenueCard: {
+        background: "#fff",
+        borderRadius: "16px",
+        padding: "24px 26px",
+        boxShadow: "0 2px 10px rgba(0,0,0,0.06)",
+        display: "flex",
+        flexDirection: "column",
+        gap: "8px",
+    },
+    revenueLabel: { fontSize: "13px", color: "#6B7280", fontWeight: 600 },
+    revenueValue: {
+        fontSize: "27px",
+        fontWeight: 700,
+        color: "#1F2937",
+        fontFamily: "'Poppins', sans-serif",
+    },
+    revenueSub: { fontSize: "12.5px", color: "#9CA3AF" },
+
+    divider: {
+        borderTop: "1px solid #E2E8F0",
+        margin: "32px 0 28px",
+    },
+
+    sectionTitle: {
+        fontFamily: "'Poppins', sans-serif",
+        fontSize: "16px",
+        color: "#1F2937",
+        margin: "0 0 16px",
+    },
+    // CHANGED — wider minimum (180px vs 160px) so 6 stat cards don't
+    // squeeze into a cramped 5-6 per row on medium screens; more gap.
+    statsGrid: {
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+        gap: "18px",
+    },
+    statCard: {
+        background: "#fff",
+        borderRadius: "14px",
+        padding: "20px 22px",
+        boxShadow: "0 2px 8px rgba(0,0,0,0.06)",
+        display: "flex",
+        flexDirection: "column",
+        gap: "8px",
+    },
+    statLabel: {
+        fontSize: "12.5px",
+        color: "#6B7280",
+        fontWeight: 600,
+        textTransform: "uppercase",
+        letterSpacing: "0.4px",
+    },
+    statValue: {
+        fontSize: "24px",
+        fontWeight: 700,
+        color: "#1F2937",
+        fontFamily: "'Poppins', sans-serif",
+    },
+};
+
+export default AdminAnalytics;

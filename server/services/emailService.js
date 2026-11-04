@@ -1,0 +1,377 @@
+// server/services/emailService.js
+const pool = require('../config/db');
+const transporter = require('../config/mailer');
+
+const FROM_ADDRESS = process.env.SMTP_FROM || `"ApolloCare" <${process.env.SMTP_USER}>`;
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL; // same var seedAdmin.js already relies on
+
+// NEW — turns characters that mean something in HTML into harmless text.
+// Every value that came from a user (names, reasons, contact messages...)
+// goes through this before being placed into an email. Without it, someone
+// could submit <a href="evil">Click to verify</a> as their "message" and
+// it would show up as a real clickable link in the admin's inbox.
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// Subject lines can't contain line breaks (a classic email-injection
+// trick), so flatten them to a single line.
+function oneLine(value) {
+    return String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+}
+
+// Every send is fire-and-forget: a booking must NEVER fail because of a
+// mail error. Do not `await` this in a way that blocks the HTTP response —
+// call it and move on. Every internal error is caught and logged, never
+// thrown back to the caller.
+function sendMail({ to, subject, html, ics }) {
+    if (!to) {
+        console.warn(`Mailer: skipped "${subject}" — no recipient address provided.`);
+        return;
+    }
+    const message = { from: FROM_ADDRESS, to, subject, html };
+    // An optional calendar invite: Gmail, Apple Calendar and Outlook show
+    // an "Add to calendar" button for it.
+    if (ics) message.icalEvent = { method: 'PUBLISH', content: ics };
+    transporter.sendMail(message)
+        .then(() => {
+            console.log(`Mailer: sent "${subject}" to ${to}`);
+        })
+        .catch((err) => {
+            console.error(`Mailer: failed to send "${subject}" to ${to} —`, err.message);
+        });
+}
+
+function formatWhen(scheduledAt) {
+    return new Date(scheduledAt).toLocaleString('en-IN', {
+        weekday: 'short',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
+
+// ---- Calendar invite (.ics) for booked appointments ----
+// Times are written WITHOUT a timezone letter ("floating"), so the event
+// shows at the same clock time the email states, whatever calendar app or
+// timezone the person uses. Appointments have no stored length, so every
+// event is 30 minutes long.
+const APPOINTMENT_MINUTES = 30;
+
+function icsStamp(d) {
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}00`;
+}
+
+function icsText(value) {
+    return String(value ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/\r?\n/g, '\\n')
+        .replace(/,/g, '\\,')
+        .replace(/;/g, '\\;');
+}
+
+function buildAppointmentIcs({ appointment, summary, description }) {
+    const start = new Date(appointment.scheduled_at);
+    if (isNaN(start.getTime())) return null;
+    const end = new Date(start.getTime() + APPOINTMENT_MINUTES * 60 * 1000);
+    const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+
+    return [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//ApolloCare//Appointments//EN',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'BEGIN:VEVENT',
+        `UID:appointment-${appointment.appointment_id}@apollocare`,
+        `DTSTAMP:${now}`,
+        `DTSTART:${icsStamp(start)}`,
+        `DTEND:${icsStamp(end)}`,
+        `SUMMARY:${icsText(summary)}`,
+        `DESCRIPTION:${icsText(description)}`,
+        'END:VEVENT',
+        'END:VCALENDAR',
+        '',
+    ].join('\r\n');
+}
+
+/**
+ * Fires all three booking-confirmation emails at once: patient, doctor,
+ * and admin. Call this from EVERY code path where an appointment actually
+ * becomes booked — both the no-fee instant path and the Razorpay-paid path
+ * in appointmentController.js.
+ *
+ * @param {Object} params
+ * @param {Object} params.appointment - { appointment_id, scheduled_at, reason, amount_paid }
+ * @param {Object} params.patient     - { name, email }
+ * @param {Object} params.doctor      - { name, email, specialty }
+ */
+function sendAppointmentBookedEmails({ appointment, patient, doctor }) {
+    const when = escapeHtml(formatWhen(appointment.scheduled_at));
+
+    const patientName = escapeHtml(patient.name);
+    const patientEmail = escapeHtml(patient.email);
+    const doctorName = escapeHtml(doctor.name);
+    const specialty = escapeHtml(doctor.specialty);
+
+    const feeLine = appointment.amount_paid
+        ? `<p>Amount paid: &#8377;${escapeHtml(appointment.amount_paid)}</p>`
+        : '';
+    const reasonLine = appointment.reason
+        ? `<p><strong>Reason:</strong> ${escapeHtml(appointment.reason)}</p>`
+        : '';
+
+    const reasonText = appointment.reason ? `\nReason: ${appointment.reason}` : '';
+
+    // --- Patient: booking confirmation ---
+    sendMail({
+        to: patient.email,
+        ics: buildAppointmentIcs({
+            appointment,
+            summary: `Appointment with Dr. ${doctor.name}`,
+            description: `${doctor.specialty}${reasonText}\nBooked on ApolloCare`,
+        }),
+        subject: 'Your ApolloCare appointment is booked',
+        html: `
+            <p>Hi ${patientName},</p>
+            <p>Your appointment with <strong>Dr. ${doctorName}</strong> (${specialty}) is booked.</p>
+            <p><strong>When:</strong> ${when}</p>
+            ${reasonLine}
+            ${feeLine}
+            <p>You'll get another email once the doctor confirms.</p>
+        `,
+    });
+
+    // --- Doctor: new booking alert ---
+    sendMail({
+        to: doctor.email,
+        ics: buildAppointmentIcs({
+            appointment,
+            summary: `Appointment with ${patient.name}`,
+            description: `Patient: ${patient.name}${reasonText}\nBooked on ApolloCare`,
+        }),
+        subject: 'New appointment booked',
+        html: `
+            <p>Hi Dr. ${doctorName},</p>
+            <p><strong>${patientName}</strong> just booked an appointment with you.</p>
+            <p><strong>When:</strong> ${when}</p>
+            ${reasonLine}
+            <p>Log in to your dashboard to confirm or decline.</p>
+        `,
+    });
+
+    // --- Admin: notification copy ---
+    sendMail({
+        to: ADMIN_EMAIL,
+        subject: 'New appointment booked (copy)',
+        html: `
+            <p>New appointment booked on ApolloCare.</p>
+            <p><strong>Patient:</strong> ${patientName} (${patientEmail})</p>
+            <p><strong>Doctor:</strong> Dr. ${doctorName} (${specialty})</p>
+            <p><strong>When:</strong> ${when}</p>
+            ${feeLine}
+        `,
+    });
+}
+
+/**
+ * Fires on every new PATIENT signup: a welcome email to the patient, and
+ * a notification copy to the admin. Public signup (POST /api/signup) is
+ * patient-only — doctor accounts are created separately by an admin via
+ * POST /api/admin/doctors — so this only ever needs to handle one role.
+ *
+ * @param {Object} params
+ * @param {Object} params.user - { name, email, phone }
+ */
+function sendPatientSignupEmails({ user }) {
+    const name = escapeHtml(user.name);
+
+    // --- Patient: welcome email ---
+    sendMail({
+        to: user.email,
+        subject: 'Welcome to ApolloCare',
+        html: `
+            <p>Hi ${name},</p>
+            <p>Your ApolloCare account is ready. You can now find doctors, book appointments, and order medicines from your dashboard.</p>
+            <p>Glad to have you here.</p>
+        `,
+    });
+
+    // --- Admin: notification copy ---
+    sendMail({
+        to: ADMIN_EMAIL,
+        subject: 'New patient signed up',
+        html: `
+            <p>A new patient just signed up on ApolloCare.</p>
+            <p><strong>Name:</strong> ${name}</p>
+            <p><strong>Email:</strong> ${escapeHtml(user.email)}</p>
+            <p><strong>Phone:</strong> ${escapeHtml(user.phone)}</p>
+        `,
+    });
+}
+
+// The membership email takes a raw `membership` row (from the memberships
+// table), so this does its own lookup of the patient's name/email rather
+// than requiring every call site to join it in first.
+async function getMembershipPatient(membership) {
+    const [rows] = await pool.query(
+        'SELECT name, email FROM users WHERE user_id = ? LIMIT 1',
+        [membership.user_id]
+    );
+    return rows[0];
+}
+
+/**
+ * Fires once a membership payment is verified. A receipt, not a
+ * celebration — kept low-key since it fires every time someone
+ * (re)joins.
+ *
+ * @param {Object} params
+ * @param {Object} params.membership - a memberships table row
+ */
+async function sendMembershipRenewedEmail({ membership }) {
+    const patient = await getMembershipPatient(membership);
+    if (!patient) return;
+
+    const accessUntil = membership.current_end
+        ? new Date(membership.current_end).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })
+        : null;
+
+    sendMail({
+        to: patient.email,
+        subject: 'ApolloCare Membership — payment received',
+        html: `
+            <p>Hi ${escapeHtml(patient.name)},</p>
+            <p>Your ApolloCare Membership payment of &#8377;${escapeHtml(membership.amount)} went through.</p>
+            ${accessUntil ? `<p>Your access is valid until <strong>${escapeHtml(accessUntil)}</strong>.</p>` : ''}
+            <p>Thanks for staying with us.</p>
+        `,
+    });
+}
+
+/**
+ * Fires on every submission of the public Contact page — a copy to the
+ * admin so a message left through the site is actually seen, not just
+ * silently stored in the database. Fire-and-forget, same as every other
+ * notification here: a mail hiccup must never fail the person's
+ * submission (contactController already saves the message to the
+ * database before this is even called).
+ *
+ * @param {Object} params
+ * @param {Object} params.contact - { name, email, message }
+ */
+function sendContactMessageEmail({ contact }) {
+    sendMail({
+        to: ADMIN_EMAIL,
+        subject: `New contact message from ${oneLine(contact.name)}`,
+        html: `
+            <p>New message from the ApolloCare Contact page.</p>
+            <p><strong>Name:</strong> ${escapeHtml(contact.name)}</p>
+            <p><strong>Email:</strong> ${escapeHtml(contact.email)}</p>
+            <p><strong>Message:</strong></p>
+            <p style="white-space: pre-wrap;">${escapeHtml(contact.message)}</p>
+        `,
+    });
+}
+
+/**
+ * Password reset link. The link is only ever sent to the address on the
+ * account, expires in 1 hour and works once.
+ *
+ * @param {Object} params
+ * @param {Object} params.user     - { name, email }
+ * @param {string} params.resetUrl - full link to the reset page
+ */
+function sendPasswordResetEmail({ user, resetUrl }) {
+    sendMail({
+        to: user.email,
+        subject: 'Reset your ApolloCare password',
+        html: `
+            <p>Hi ${escapeHtml(user.name)},</p>
+            <p>We received a request to reset your ApolloCare password. This link works for 1 hour:</p>
+            <p><a href="${escapeHtml(resetUrl)}">Reset my password</a></p>
+            <p>If you did not ask for this, ignore this email. Your password stays the same.</p>
+        `,
+    });
+}
+
+const ORDER_EMAIL = {
+    shipped: { subject: 'has shipped', line: 'Good news: your order has been shipped.' },
+    out_for_delivery: { subject: 'is out for delivery', line: 'Your order is out for delivery and should reach you today.' },
+    delivered: { subject: 'has been delivered', line: 'Your order has been delivered. We hope it all arrived well.' },
+};
+
+/**
+ * Tells the customer when their medicine order moves forward.
+ *
+ * @param {Object} params
+ * @param {Object} params.customer - { name, email }
+ * @param {Object} params.order    - an orders row (after the update)
+ * @param {string} params.status   - shipped | out_for_delivery | delivered
+ */
+function sendOrderStatusEmail({ customer, order, status }) {
+    const copy = ORDER_EMAIL[status];
+    if (!copy) return;
+
+    const trackingLine = order.tracking_number
+        ? `<p><strong>Tracking:</strong> ${escapeHtml(order.courier ? order.courier + ' · ' : '')}${escapeHtml(order.tracking_number)}</p>`
+        : '';
+
+    sendMail({
+        to: customer.email,
+        subject: `Your ApolloCare order #${order.order_id} ${copy.subject}`,
+        html: `
+            <p>Hi ${escapeHtml(customer.name)},</p>
+            <p>${copy.line}</p>
+            <p><strong>Order:</strong> #${escapeHtml(order.order_id)} (&#8377;${escapeHtml(order.total_amount)})</p>
+            ${trackingLine}
+            <p>You can follow it any time under My Orders.</p>
+        `,
+    });
+}
+
+const LAB_EMAIL = {
+    sample_collected: { subject: 'sample collected', line: 'Our team has collected your sample. We will let you know once the test is complete.' },
+    completed: { subject: 'completed', line: 'Your lab test is complete.' },
+};
+
+/**
+ * Tells the patient when their lab test moves forward.
+ *
+ * @param {Object} params
+ * @param {Object} params.booking - a lab booking row joined with patient_name / patient_email
+ * @param {string} params.status  - sample_collected | completed
+ */
+function sendLabStatusEmail({ booking, status }) {
+    const copy = LAB_EMAIL[status];
+    if (!copy) return;
+
+    sendMail({
+        to: booking.patient_email,
+        subject: `Your lab test "${oneLine(booking.test_name)}" — ${copy.subject}`,
+        html: `
+            <p>Hi ${escapeHtml(booking.patient_name)},</p>
+            <p>${copy.line}</p>
+            <p><strong>Test:</strong> ${escapeHtml(booking.test_name)}</p>
+            <p>You can follow it any time under Lab Bookings.</p>
+        `,
+    });
+}
+
+module.exports = {
+    sendLabStatusEmail,
+    sendOrderStatusEmail,
+    sendPasswordResetEmail,
+    sendAppointmentBookedEmails,
+    sendPatientSignupEmails,
+    sendMembershipRenewedEmail,
+    sendContactMessageEmail,
+};

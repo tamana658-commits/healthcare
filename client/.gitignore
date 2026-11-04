@@ -1,0 +1,22 @@
+# Secrets: never commit these (database password, Razorpay keys, JWT secret, email password)
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Installed packages (recreated by `npm install`)
+node_modules/
+.pnp
+.pnp.js
+
+# Testing and build output
+coverage/
+build/
+client/build/
+
+# Logs and system files
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store

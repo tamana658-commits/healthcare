@@ -1,0 +1,51 @@
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+code {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+    monospace;
+}
+
+/* ---- Small-screen rules ----
+   Most pages use inline styles with fixed column counts, which inline styles
+   cannot adapt. These rules match those inline values and override them on
+   narrow screens. */
+@media (max-width: 900px) {
+  [style*="repeat(6, 1fr)"],
+  [style*="repeat(5, 1fr)"],
+  [style*="repeat(4, 1fr)"] {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+  [style*="repeat(3, 1fr)"],
+  [style*="1fr 1.4fr"],
+  [style*="repeat(2, 1fr)"] {
+    grid-template-columns: 1fr !important;
+  }
+  /* top navigation row */
+  [style*="gap: 60px"] {
+    gap: 16px !important;
+    flex-wrap: wrap !important;
+  }
+  [style*="0px 40px"] {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+  /* patient / doctor dashboards: sidebar stacks above the page */
+  [style*="display: flex"][style*="min-height: 700px"] {
+    flex-direction: column !important;
+  }
+  [style*="width: 230px"] {
+    width: 100% !important;
+  }
+}
+@media (max-width: 480px) {
+  [style*="repeat(2, 1fr)"] {
+    grid-template-columns: 1fr !important;
+  }
+}
