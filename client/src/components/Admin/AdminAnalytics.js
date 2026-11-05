@@ -199,9 +199,9 @@ function AdminAnalytics() {
             <h3 style={styles.sectionTitle}>Charts</h3>
             {lists.failed && <p style={styles.note}>Some chart data could not be loaded. Refresh the page to try again.</p>}
             <div style={styles.chartGrid}>
-                <div style={{ ...styles.chartCard, gridColumn: "1 / -1" }}>
+                <div style={{ ...styles.chartCard, flex: "2 1 420px" }}>
                     <h4 style={styles.chartTitle}>Revenue, last 6 months</h4>
-                    <p style={styles.chartSub}>Paid appointments, medicine orders and lab tests (refunds not counted)</p>
+                    <p style={styles.chartSub}>Paid only, refunds not counted</p>
                     <StackedBarChart data={monthly} ariaLabel="Monthly revenue by source for the last six months" />
                     <div style={styles.legendRow}>
                         {SOURCES.map((src) => (
@@ -211,7 +211,7 @@ function AdminAnalytics() {
                         ))}
                     </div>
                 </div>
-                <div style={styles.chartCard}>
+                <div style={{ ...styles.chartCard, flex: "1 1 290px" }}>
                     <h4 style={styles.chartTitle}>Revenue by source</h4>
                     <p style={styles.chartSub}>All time</p>
                     <DonutChart
@@ -222,7 +222,7 @@ function AdminAnalytics() {
                         format={formatMoney}
                     />
                 </div>
-                <div style={styles.chartCard}>
+                <div style={{ ...styles.chartCard, flex: "1 1 290px" }}>
                     <h4 style={styles.chartTitle}>Appointments by status</h4>
                     <p style={styles.chartSub}>{lists.appointments.length} in total</p>
                     <DonutChart
@@ -344,11 +344,11 @@ const styles = {
 
     // ---- charts and reports ----
     note: { color: "#6B7280", fontSize: "13px", margin: "0 0 14px" },
-    chartGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "18px" },
-    chartCard: { background: "#fff", borderRadius: "16px", padding: "20px 22px", boxShadow: "0 2px 10px rgba(0,0,0,0.06)", minWidth: 0 },
-    chartTitle: { margin: "0 0 2px", fontFamily: "'Poppins', sans-serif", fontSize: "15px", color: "#1F2937" },
-    chartSub: { margin: "0 0 14px", color: "#9CA3AF", fontSize: "12.5px" },
-    legendRow: { display: "flex", gap: "18px", flexWrap: "wrap", marginTop: "10px" },
+    chartGrid: { display: "flex", flexWrap: "wrap", gap: "14px", alignItems: "stretch" },
+    chartCard: { background: "#fff", borderRadius: "14px", padding: "14px 18px 16px", boxShadow: "0 2px 10px rgba(0,0,0,0.06)", minWidth: 0 },
+    chartTitle: { margin: "0 0 2px", fontFamily: "'Poppins', sans-serif", fontSize: "14px", color: "#1F2937" },
+    chartSub: { margin: "0 0 10px", color: "#9CA3AF", fontSize: "12px" },
+    legendRow: { display: "flex", gap: "16px", flexWrap: "wrap", marginTop: "6px" },
     legendItem: { display: "flex", alignItems: "center", gap: "6px", fontSize: "12.5px", color: "#6B7280" },
     legendDot: { width: "10px", height: "10px", borderRadius: "3px", display: "inline-block" },
     printBtn: { background: "#0B5FA5", color: "#fff", border: "1px solid #0B5FA5", padding: "9px 18px", borderRadius: "20px", fontSize: "13px", fontWeight: 600, cursor: "pointer" },
