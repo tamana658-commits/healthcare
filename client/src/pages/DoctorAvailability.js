@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo } from "react";
 import DoctorLayout from "../components/DoctorLayout";
 import { API_BASE } from "../config";
+import { isOnline, modeLabel } from "../utils/consultation";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -347,7 +348,7 @@ function DoctorAvailability() {
                     <span style={{ ...styles.badge, background: st.block, color: st.text }}>{st.label}</span>
                 </div>
                 <p style={styles.apptPatient}>{a.patient_name}</p>
-                {a.patient_phone && <p style={styles.apptMeta}>{a.patient_phone}</p>}
+                <p style={styles.apptMeta}>{modeLabel(a)}{a.patient_phone ? ` · ${a.patient_phone}` : ""}</p>
                 {a.reason && <p style={styles.apptReason}>“{a.reason}”</p>}
                 <div style={styles.apptActions}>
                     {a.status === "pending" && (
@@ -367,6 +368,9 @@ function DoctorAvailability() {
                     )}
                     {a.status === "completed" && (
                         <a href={`/prescriptions/${a.appointment_id}`} style={styles.outlineSmall}>Prescription</a>
+                    )}
+                    {isOnline(a) && a.status !== "completed" && (
+                        <a href="/messages" style={styles.outlineSmall}>Open chat</a>
                     )}
                 </div>
             </div>
@@ -518,7 +522,7 @@ function DoctorAvailability() {
                                                             type="button"
                                                             key={a.appointment_id}
                                                             onClick={(e) => { e.stopPropagation(); setSelectedDate(startOfDay(c.date)); }}
-                                                            title={`${a.patient_name} · ${formatTime(a.startMin)} · ${st.label}${a.reason ? ` · ${a.reason}` : ""}`}
+                                                            title={`${a.patient_name} · ${formatTime(a.startMin)} · ${st.label} · ${modeLabel(a)}${a.reason ? ` · ${a.reason}` : ""}`}
                                                             style={{
                                                                 ...styles.apptBlock,
                                                                 background: st.solid,
@@ -526,7 +530,7 @@ function DoctorAvailability() {
                                                                 height,
                                                             }}
                                                         >
-                                                            <strong style={styles.blockName}>{height < 36 ? `${formatTime(a.startMin)} · ` : ""}{a.patient_name}</strong>
+                                                            <strong style={styles.blockName}>{height < 36 ? `${formatTime(a.startMin)} · ` : ""}{a.patient_name}{isOnline(a) ? " (online)" : ""}</strong>
                                                             {height >= 36 && <span style={styles.blockTime}>{formatTime(a.startMin)}</span>}
                                                         </button>
                                                     );

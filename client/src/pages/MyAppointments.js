@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import PatientLayout from "../components/PatientLayout";
 import { API_BASE } from "../config";
 import Pagination, { paginate } from "../components/Pagination";
-import AddToCalendar from "../components/AddToCalendar";
+import { isOnline, modeLabel, modeBadgeStyle } from "../utils/consultation";
 
 const statusStyles = {
     pending: { background: "#FEF3C7", color: "#92400E" },
@@ -113,6 +113,7 @@ function MyAppointments() {
                                         <div style={styles.cardTop}>
                                             <h3 style={styles.doctorName}>Dr. {appt.doctor_name}</h3>
                                             <span style={{ ...styles.badge, ...badge }}>{appt.status}</span>
+                                            <span style={{ ...styles.badge, ...modeBadgeStyle(appt) }}>{modeLabel(appt)}</span>
                                         </div>
                                         <p style={styles.meta}>{appt.doctor_specialty} · {appt.doctor_city}</p>
                                         <p style={styles.when}>
@@ -124,12 +125,8 @@ function MyAppointments() {
                                     </div>
 
                                     <div style={styles.actions}>
-                                        {canCancel && (
-                                            <AddToCalendar
-                                                title={`Appointment with Dr. ${appt.doctor_name}`}
-                                                start={appt.scheduled_at}
-                                                details={`${appt.doctor_specialty} · ${appt.doctor_city}${appt.reason ? `\nReason: ${appt.reason}` : ""}\nBooked on ApolloCare`}
-                                            />
+                                        {isOnline(appt) && appt.status === "confirmed" && (
+                                            <Link to="/messages" style={styles.chatLink}>Open chat</Link>
                                         )}
                                         {canCancel && (
                                             <button
@@ -241,6 +238,17 @@ const styles = {
         cursor: "pointer",
         flexShrink: 0,
         whiteSpace: "nowrap",
+    },
+    chatLink: {
+        background: "#0B5FA5",
+        color: "#fff",
+        padding: "7px 16px",
+        borderRadius: "20px",
+        fontSize: "12.5px",
+        fontWeight: 600,
+        whiteSpace: "nowrap",
+        textDecoration: "none",
+        textAlign: "center",
     },
     prescriptionLink: {
         background: "none",

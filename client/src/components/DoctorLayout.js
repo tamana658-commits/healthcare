@@ -131,8 +131,8 @@ function DoctorLayout({ active, children }) {
     const goToProfile = () => navigate("/doctor-dashboard?tab=profile");
 
     return (
-        <div style={styles.shell}>
-            <aside style={styles.sidebar}>
+        <div className="app-shell" style={styles.shell}>
+            <aside className="app-sidebar" style={styles.sidebar}>
                 <div
                     role="button"
                     tabIndex={0}
@@ -174,7 +174,7 @@ function DoctorLayout({ active, children }) {
                     </svg>
                 </div>
 
-                <nav style={styles.nav}>
+                <nav className="app-nav" style={styles.nav}>
                     {navItems.map((item) => {
                         const badge = item.key === "messages" && unreadMessages > 0 ? unreadMessages : null;
                         return (
@@ -219,7 +219,7 @@ function DoctorLayout({ active, children }) {
                 </button>
             </aside>
 
-            <main style={styles.main}>{children}</main>
+            <main className="app-main" style={styles.main}>{children}</main>
         </div>
     );
 }

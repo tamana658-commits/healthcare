@@ -187,8 +187,8 @@ function PatientLayout({ active, children }) {
     };
 
     return (
-        <div style={styles.shell}>
-            <aside style={styles.sidebar}>
+        <div className="app-shell" style={styles.shell}>
+            <aside className="app-sidebar" style={styles.sidebar}>
                 <div style={styles.sidebarTop}>
                     <div style={styles.avatarCircle}>{patientName.charAt(0).toUpperCase()}</div>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -197,7 +197,7 @@ function PatientLayout({ active, children }) {
                     </div>
                 </div>
 
-                <nav style={styles.nav}>
+                <nav className="app-nav" style={styles.nav}>
                     {navItems.map((item) => (
                         <Link
                             key={item.key}
@@ -239,7 +239,7 @@ function PatientLayout({ active, children }) {
                 </button>
             </aside>
 
-            <main style={styles.main}>{children}</main>
+            <main className="app-main" style={styles.main}>{children}</main>
         </div>
     );
 }

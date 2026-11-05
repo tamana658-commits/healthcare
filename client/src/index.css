@@ -49,3 +49,51 @@ code {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* ---- Responsive layout, added for phones and tablets ---- */
+img { max-width: 100%; height: auto; }
+body { -webkit-text-size-adjust: 100%; }
+
+/* Patient / doctor / admin pages: the left menu becomes a swipeable strip
+   across the top instead of a tall block. */
+@media (max-width: 900px) {
+  .app-shell { flex-direction: column !important; min-height: 0 !important; }
+  .app-sidebar {
+    width: 100% !important;
+    border-right: none !important;
+    border-bottom: 1px solid #E2E8F0;
+    padding: 10px 12px !important;
+  }
+  .app-nav {
+    flex-direction: row !important;
+    flex: none !important;
+    gap: 6px !important;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .app-nav > * { flex: none !important; white-space: nowrap; }
+  .app-sidebar > button:last-child { margin-top: 0 !important; padding-top: 8px !important; border-top: none !important; }
+  .app-main { width: 100%; }
+}
+
+/* Small phones */
+@media (max-width: 600px) {
+  /* 16px stops iPhones from zooming in when a field is tapped */
+  input, select, textarea { font-size: 16px !important; }
+  h1 { font-size: 26px !important; line-height: 1.25 !important; }
+  /* Rows that put a title on the left and buttons on the right wrap instead of squeezing */
+  [style*="justify-content: space-between"] { flex-wrap: wrap !important; row-gap: 10px; }
+  /* Big padded sections get smaller side margins */
+  [style*="padding: 60px 40px"], [style*="padding: 50px 40px"], [style*="padding: 40px"] {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+}
+
+/* Printing the admin report: hide menus and buttons */
+@media print {
+  header, footer, .app-sidebar, .no-print { display: none !important; }
+  .app-shell { display: block !important; }
+  body { background: #fff; }
+}

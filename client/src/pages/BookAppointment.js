@@ -35,6 +35,7 @@ function BookAppointment() {
     const [selectedSlot, setSelectedSlot] = useState("");
 
     const [reason, setReason] = useState("");
+    const [mode, setMode] = useState("in_person"); // "in_person" or "online"
     const [booking, setBooking] = useState(false);
     const [error, setError] = useState("");
     const [confirmed, setConfirmed] = useState(null);
@@ -131,7 +132,7 @@ function BookAppointment() {
                     "Content-Type": "application/json",
                     Authorization: `Bearer ${token}`,
                 },
-                body: JSON.stringify({ doctor_id: doctorId, scheduled_at, reason }),
+                body: JSON.stringify({ doctor_id: doctorId, scheduled_at, reason, consultation_mode: mode }),
             });
             const data = await res.json();
 
@@ -324,7 +325,26 @@ function BookAppointment() {
                     </div>
                 )}
 
-                <h3 style={styles.sectionTitle}>3. Reason for visit (optional)</h3>
+                <h3 style={styles.sectionTitle}>3. Type of visit</h3>
+                <div style={styles.modeRow}>
+                    {[
+                        ["in_person", "In-clinic visit", "Visit the doctor in person."],
+                        ["online", "Online consultation", "Talk with the doctor through Messages at your appointment time."],
+                    ].map(([value, title, text]) => (
+                        <button
+                            type="button"
+                            key={value}
+                            aria-pressed={mode === value}
+                            onClick={() => setMode(value)}
+                            style={{ ...styles.modeCard, ...(mode === value ? styles.modeCardOn : {}) }}
+                        >
+                            <strong style={styles.modeTitle}>{title}</strong>
+                            <span style={styles.modeText}>{text}</span>
+                        </button>
+                    ))}
+                </div>
+
+                <h3 style={styles.sectionTitle}>4. Reason for visit (optional)</h3>
                 <textarea
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
@@ -353,6 +373,23 @@ function BookAppointment() {
 }
 
 const styles = {
+    modeRow: { display: "flex", gap: "12px", flexWrap: "wrap", marginBottom: "10px" },
+    modeCard: {
+        flex: "1 1 220px",
+        textAlign: "left",
+        background: "#fff",
+        border: "1.5px solid #E2E8F0",
+        borderRadius: "12px",
+        padding: "14px 16px",
+        cursor: "pointer",
+        display: "flex",
+        flexDirection: "column",
+        gap: "4px",
+        fontFamily: "inherit",
+    },
+    modeCardOn: { borderColor: "#0B5FA5", background: "#EAF2FB" },
+    modeTitle: { fontSize: "14.5px", color: "#1F2937" },
+    modeText: { fontSize: "12.5px", color: "#6B7280", lineHeight: "1.5" },
     page: { background: "#F7F9FC", minHeight: "700px", padding: "40px 20px" },
     container: { maxWidth: "640px", margin: "0 auto" },
     centerWrap: {

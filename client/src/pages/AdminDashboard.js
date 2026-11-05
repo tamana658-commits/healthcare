@@ -819,8 +819,8 @@ function AdminDashboard() {
     };
 
     return (
-        <div style={S.shell}>
-            <aside style={S.sidebar}>
+        <div className="app-shell" style={S.shell}>
+            <aside className="app-sidebar" style={S.sidebar}>
                 <div style={S.sidebarTop}>
                     <div style={S.avatar}>{adminName.charAt(0).toUpperCase()}</div>
                     <div style={{ minWidth: 0 }}>
@@ -828,7 +828,7 @@ function AdminDashboard() {
                         <p style={S.sideSub}>Administrator</p>
                     </div>
                 </div>
-                <nav style={S.nav}>
+                <nav className="app-nav" style={S.nav}>
                     {NAV.map(([key, label]) => (
                         <button key={key} style={{ ...S.navItem, ...(tab === key ? S.navItemActive : {}) }} onClick={() => goTo(key)}>
                             <Icon name={key} />
@@ -843,7 +843,7 @@ function AdminDashboard() {
                 </button>
             </aside>
 
-            <main style={S.main}>
+            <main className="app-main" style={S.main}>
                 <div style={S.container}>
                     {notice && <div style={{ ...S.notice, ...(notice.type === "error" ? S.noticeError : S.noticeOk) }}>{notice.text}</div>}
                     {loadError && <div style={{ ...S.notice, ...S.noticeError }}>{loadError}</div>}
