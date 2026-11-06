@@ -354,4 +354,4 @@ const styles = {
     printBtn: { background: "#0B5FA5", color: "#fff", border: "1px solid #0B5FA5", padding: "9px 18px", borderRadius: "20px", fontSize: "13px", fontWeight: 600, cursor: "pointer" },
 };
 
-export default AdminAnalytics;
+export default AdminAnalytics;  

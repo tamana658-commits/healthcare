@@ -20,25 +20,25 @@ function shortNumber(n) {
 }
 
 // data: [{ label: "Oct", parts: [{ name, value, color }] }]
-export function StackedBarChart({ data, height = 230, ariaLabel }) {
+export function StackedBarChart({ data, height = 170, ariaLabel }) {
     const W = 560;
-    const padL = 46, padR = 10, padT = 16, padB = 28;
+    const padL = 44, padR = 8, padT = 14, padB = 24;
     const innerW = W - padL - padR;
     const innerH = height - padT - padB;
     const totals = data.map((d) => d.parts.reduce((s, p) => s + p.value, 0));
     const max = niceMax(Math.max(...totals, 0));
     const slot = innerW / Math.max(data.length, 1);
-    const barW = Math.min(46, slot * 0.6);
+    const barW = Math.min(40, slot * 0.55);
     const ticks = [0, 0.25, 0.5, 0.75, 1];
 
     return (
-        <svg viewBox={`0 0 ${W} ${height}`} width="100%" role="img" aria-label={ariaLabel} style={{ display: "block" }}>
+        <svg viewBox={`0 0 ${W} ${height}`} width="100%" role="img" aria-label={ariaLabel} style={{ display: "block", width: "100%", height: "auto", maxHeight: "200px" }}>
             {ticks.map((t) => {
                 const y = padT + innerH - t * innerH;
                 return (
                     <g key={t}>
                         <line x1={padL} x2={W - padR} y1={y} y2={y} stroke={GRID} strokeWidth="1" />
-                        <text x={padL - 8} y={y + 4} fontSize="11" fill={MUTED} textAnchor="end">{shortNumber(max * t)}</text>
+                        <text x={padL - 8} y={y + 4} fontSize="12" fill={MUTED} textAnchor="end">{shortNumber(max * t)}</text>
                     </g>
                 );
             })}
@@ -61,7 +61,7 @@ export function StackedBarChart({ data, height = 230, ariaLabel }) {
                                 {shortNumber(totals[i])}
                             </text>
                         )}
-                        <text x={x + barW / 2} y={height - 8} fontSize="12" fill={MUTED} textAnchor="middle">{d.label}</text>
+                        <text x={x + barW / 2} y={height - 8} fontSize="13" fill={MUTED} textAnchor="middle">{d.label}</text>
                     </g>
                 );
             })}
@@ -70,14 +70,14 @@ export function StackedBarChart({ data, height = 230, ariaLabel }) {
 }
 
 // data: [{ label, value, color }]
-export function DonutChart({ data, size = 170, centerValue, centerLabel, ariaLabel, format = (n) => n }) {
+export function DonutChart({ data, size = 112, centerValue, centerLabel, ariaLabel, format = (n) => n }) {
     const total = data.reduce((s, d) => s + d.value, 0);
     const r = 60, cx = 80, cy = 80, stroke = 22;
     const circumference = 2 * Math.PI * r;
     let offset = 0;
 
     return (
-        <div style={{ display: "flex", alignItems: "center", gap: "20px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
             <svg viewBox="0 0 160 160" width={size} height={size} role="img" aria-label={ariaLabel} style={{ flexShrink: 0 }}>
                 <circle cx={cx} cy={cy} r={r} fill="none" stroke={GRID} strokeWidth={stroke} />
                 {total > 0 &&
@@ -107,9 +107,9 @@ export function DonutChart({ data, size = 170, centerValue, centerLabel, ariaLab
                 </text>
                 <text x={cx} y={cy + 20} textAnchor="middle" fontSize="11" fill={MUTED}>{centerLabel || "total"}</text>
             </svg>
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "8px", minWidth: "140px" }}>
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "6px", minWidth: "140px", flex: 1 }}>
                 {data.map((d) => (
-                    <li key={d.label} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "#374151" }}>
+                    <li key={d.label} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12.5px", color: "#374151" }}>
                         <span style={{ width: "10px", height: "10px", borderRadius: "3px", background: d.color, flexShrink: 0 }} />
                         <span style={{ flex: 1 }}>{d.label}</span>
                         <strong>{format(d.value)}</strong>
