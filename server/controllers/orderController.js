@@ -3,6 +3,8 @@ const crypto = require('crypto');
 const Razorpay = require('razorpay');
 const Cart = require('../models/Cart');
 const Order = require('../models/Order');
+const Membership = require('../models/Membership');
+const { MEMBER_DISCOUNT_PERCENT } = require('../config/membership');
 
 const razorpay = new Razorpay({
     key_id: process.env.Test_API_Key,
@@ -14,6 +16,16 @@ const razorpay = new Razorpay({
 // a matching local 'created' order so we can track it through to payment.
 // The Razorpay checkout popup on the frontend needs a real order_id from
 // Razorpay itself (not one we make up) to open at all.
+//
+// CHANGED — the member discount is now actually applied here. Before, the
+// Cart page SHOWED a discount (when the server said one existed) but this
+// function always charged the full price, so members never got it.
+//
+// The maths is done in whole paise (integers) instead of rupees with
+// decimals. 0.1 + 0.2 is 0.30000000000000004 in JavaScript; whole numbers
+// never have that problem, so the amount sent to Razorpay is always exact.
+// The formula matches Cart.js exactly, so the total on screen is the total
+// charged.
 exports.createPaymentOrder = async (req, res) => {
     try {
         if (req.user.role !== 'patient') {
@@ -26,20 +38,29 @@ exports.createPaymentOrder = async (req, res) => {
             return res.status(400).json({ message: 'Your cart is empty.' });
         }
 
-        const totalAmount = cartItems.reduce(
-            (sum, item) => sum + Number(item.price) * item.quantity,
+        // Price of everything in the cart, in paise, BEFORE any discount.
+        const subtotalPaise = cartItems.reduce(
+            (sum, item) => sum + Math.round(Number(item.price) * 100) * Number(item.quantity),
             0
         );
 
-        // Razorpay expects amount in paise (smallest currency unit), as an integer.
-        const amountInPaise = Math.round(totalAmount * 100);
+        // Only a live membership (paid, and not past its end date) counts.
+        // The server decides this itself; the browser can never ask for a
+        // discount.
+        const liveMembership = await Membership.findLiveByUserId(req.user.user_id);
+        const discountPercent = liveMembership ? MEMBER_DISCOUNT_PERCENT : 0;
+
+        const payablePaise = Math.round((subtotalPaise * (100 - discountPercent)) / 100);
+        const totalAmount = payablePaise / 100; // rupees, for our own database
 
         const razorpayOrder = await razorpay.orders.create({
-            amount: amountInPaise,
+            amount: payablePaise, // Razorpay wants whole paise
             currency: 'INR',
             receipt: `order_rcpt_${req.user.user_id}_${Date.now()}`,
         });
 
+        // order_items keep the FULL per-item price. MyOrders.js works out
+        // "Member discount" as (sum of items) minus total_amount.
         await Order.create({
             user_id: req.user.user_id,
             total_amount: totalAmount,

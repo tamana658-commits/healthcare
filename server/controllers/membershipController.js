@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const Razorpay = require('razorpay');
 const Membership = require('../models/Membership');
 const { sendMembershipRenewedEmail } = require('../services/emailService');
+const { MEMBER_DISCOUNT_PERCENT } = require('../config/membership');
 
 const razorpay = new Razorpay({
     key_id: process.env.Test_API_Key,
@@ -159,6 +160,13 @@ exports.cancelMembership = async (req, res) => {
 };
 
 // Patient-only — current/most recent membership for the status card.
+//
+// CHANGED — now also returns `discount_percent`. Cart.js reads this field
+// to show the "Member discount" line, but it was never being sent, so the
+// cart always showed no discount. The value comes from config/membership.js,
+// the same place orderController reads it when charging, so the cart
+// preview and the real charge always agree. (Cart.js separately checks that
+// the membership is active and unexpired before showing it.)
 exports.getMyMembership = async (req, res) => {
     try {
         if (req.user.role !== 'patient') {
@@ -174,7 +182,10 @@ exports.getMyMembership = async (req, res) => {
             membership.status = 'completed';
         }
 
-        res.status(200).json({ membership: membership || null });
+        res.status(200).json({
+            membership: membership || null,
+            discount_percent: MEMBER_DISCOUNT_PERCENT,
+        });
     } catch (err) {
         console.error('Get my membership error:', err);
         res.status(500).json({ message: 'Server error while fetching your membership.' });
