@@ -36,6 +36,18 @@ const DoctorAvailability = {
         return this.findById(result.insertId);
     },
 
+    // True if [start, end) overlaps any existing window for this doctor on
+    // this weekday. Back-to-back windows (10:00-12:00 then 12:00-14:00) are fine.
+    async hasOverlap(doctorId, dayOfWeek, start, end) {
+        const [rows] = await pool.query(
+            `SELECT 1 FROM doctor_availability
+             WHERE doctor_id = ? AND day_of_week = ? AND start_time < ? AND end_time > ?
+             LIMIT 1`,
+            [doctorId, dayOfWeek, end, start]
+        );
+        return rows.length > 0;
+    },
+
     async deleteById(availabilityId) {
         await pool.query('DELETE FROM doctor_availability WHERE availability_id = ?', [availabilityId]);
     },

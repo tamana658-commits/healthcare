@@ -130,7 +130,7 @@ const Appointment = {
             `SELECT a.*, pat.name AS patient_name, pat.phone AS patient_phone
              FROM appointments a
              JOIN users pat ON pat.user_id = a.patient_id
-             WHERE a.doctor_id = ?
+             WHERE a.doctor_id = ? AND a.payment_status != 'created'
              ORDER BY a.scheduled_at DESC`,
             [doctorId]
         );

@@ -2,6 +2,17 @@
 const DoctorAvailability = require('../models/DoctorAvailability');
 const User = require('../models/User');
 
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_SLOT_MINUTES = 240;
+const toMinutes = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const isRealDate = (s) => {
+    if (!DATE_RE.test(s)) return false;
+    const [y, m, d] = s.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+};
+
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // Doctor-only — list their own weekly availability windows, used by the
@@ -37,19 +48,35 @@ exports.addAvailability = async (req, res) => {
         if (isNaN(day) || day < 0 || day > 6) {
             return res.status(400).json({ message: 'day_of_week must be between 0 (Sunday) and 6 (Saturday).' });
         }
-        if (start_time >= end_time) {
+        if (typeof start_time !== 'string' || typeof end_time !== 'string'
+            || !TIME_RE.test(start_time) || !TIME_RE.test(end_time)) {
+            return res.status(400).json({ message: 'start_time and end_time must be in HH:MM format.' });
+        }
+        const start = start_time.slice(0, 5);
+        const end = end_time.slice(0, 5);
+        if (toMinutes(start) >= toMinutes(end)) {
             return res.status(400).json({ message: 'end_time must be after start_time.' });
         }
 
-        const duration = slot_duration_minutes && Number(slot_duration_minutes) > 0
-            ? Number(slot_duration_minutes)
-            : 30;
+        const requested = Number(slot_duration_minutes);
+        const duration = slot_duration_minutes === undefined || slot_duration_minutes === null || slot_duration_minutes === ''
+            ? 30 : requested;
+        if (!Number.isInteger(duration) || duration < 5 || duration > MAX_SLOT_MINUTES) {
+            return res.status(400).json({ message: `slot_duration_minutes must be a whole number between 5 and ${MAX_SLOT_MINUTES}.` });
+        }
+        if (duration > toMinutes(end) - toMinutes(start)) {
+            return res.status(400).json({ message: 'Slot duration is longer than the availability window.' });
+        }
+
+        if (await DoctorAvailability.hasOverlap(req.user.user_id, day, start, end)) {
+            return res.status(409).json({ message: 'This window overlaps an existing one on the same day.' });
+        }
 
         const window = await DoctorAvailability.create({
             doctor_id: req.user.user_id,
             day_of_week: day,
-            start_time,
-            end_time,
+            start_time: start,
+            end_time: end,
             slot_duration_minutes: duration,
         });
 
@@ -90,7 +117,7 @@ exports.getAvailableSlots = async (req, res) => {
         const { doctorId } = req.params;
         const { date } = req.query; // expected format: 'YYYY-MM-DD'
 
-        if (!date || isNaN(Date.parse(date))) {
+        if (!date || !isRealDate(date)) {
             return res.status(400).json({ message: 'A valid date query param (YYYY-MM-DD) is required.' });
         }
 

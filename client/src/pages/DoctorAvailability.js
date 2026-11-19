@@ -1,5 +1,6 @@
 // src/pages/DoctorAvailability.js
 import { useState, useEffect, useMemo } from "react";
+import { Link } from "react-router-dom";
 import DoctorLayout from "../components/DoctorLayout";
 import { API_BASE } from "../config";
 import { isOnline, modeLabel } from "../utils/consultation";
@@ -86,6 +87,14 @@ function DoctorAvailability() {
     const [selectedDate, setSelectedDate] = useState(() => startOfDay(new Date()));
     const [hoursOpen, setHoursOpen] = useState(false);
 
+    // Live clock: ticks every minute so the "now" line, today's free slots
+    // and past/future status don't go stale on a page left open all day.
+    const [now, setNow] = useState(() => new Date());
+    useEffect(() => {
+        const id = setInterval(() => setNow(new Date()), 60 * 1000);
+        return () => clearInterval(id);
+    }, []);
+
     // Confirm / decline / complete from this page.
     const [actingId, setActingId] = useState(null);
     const [actionError, setActionError] = useState("");
@@ -150,6 +159,7 @@ function DoctorAvailability() {
 
     const handleAdd = async (e) => {
         e.preventDefault();
+        if (saving) return; // guard against double-submit
         setError("");
         if (form.days.length === 0) {
             setError("Choose at least one day.");
@@ -230,8 +240,6 @@ function DoctorAvailability() {
 
     // ---- Everything the page needs, worked out in one place ----
     const view = useMemo(() => {
-        const now = new Date();
-
         // Cancelled appointments free the slot, so they are not shown.
         const active = appointments
             .filter((a) => a.status !== "cancelled")
@@ -299,10 +307,10 @@ function DoctorAvailability() {
         const selectedIsPast = startOfDay(selectedDate) < startOfDay(now);
 
         return {
-            now, columns, rangeStart, rangeEnd, weekBooked, weekFree, todayCount, pending, next,
+            columns, rangeStart, rangeEnd, weekBooked, weekFree, todayCount, pending, next,
             selectedAppts, selectedFree, selectedHasHours, selectedIsPast,
         };
-    }, [weekStart, windows, appointments, selectedDate]);
+    }, [weekStart, windows, appointments, selectedDate, now]);
 
     if (loading) {
         return (
@@ -313,7 +321,7 @@ function DoctorAvailability() {
     }
 
     const {
-        now, columns, rangeStart, rangeEnd, weekBooked, weekFree, todayCount, pending, next,
+        columns, rangeStart, rangeEnd, weekBooked, weekFree, todayCount, pending, next,
         selectedAppts, selectedFree, selectedHasHours, selectedIsPast,
     } = view;
 
@@ -367,10 +375,10 @@ function DoctorAvailability() {
                         </button>
                     )}
                     {a.status === "completed" && (
-                        <a href={`/prescriptions/${a.appointment_id}`} style={styles.outlineSmall}>Prescription</a>
+                        <Link to={`/prescriptions/${a.appointment_id}`} style={styles.outlineSmall}>Prescription</Link>
                     )}
                     {isOnline(a) && a.status !== "completed" && (
-                        <a href="/messages" style={styles.outlineSmall}>Open chat</a>
+                        <Link to="/messages" style={styles.outlineSmall}>Open chat</Link>
                     )}
                 </div>
             </div>
@@ -565,7 +573,7 @@ function DoctorAvailability() {
                                     {pending.slice(0, 3).map((a) => renderAppointment(a, true))}
                                 </div>
                                 {pending.length > 3 && (
-                                    <a href="/doctor-appointments" style={styles.moreLink}>See all {pending.length} requests →</a>
+                                    <Link to="/doctor-appointments" style={styles.moreLink}>See all {pending.length} requests →</Link>
                                 )}
                             </div>
                         )}

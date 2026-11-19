@@ -66,6 +66,14 @@ exports.createAppointmentPaymentOrder = async (req, res) => {
             return res.status(400).json({ message: 'Reason must be 255 characters or fewer.' });
         }
 
+        // Strict local-time format: YYYY-MM-DDTHH:MM (optionally :SS). Anything
+        // else (timezone suffixes, non-strings) is rejected so the date/time
+        // we validate is exactly the one we store.
+        const SCHEDULED_AT_RE = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
+        const match = typeof scheduled_at === 'string' ? SCHEDULED_AT_RE.exec(scheduled_at) : null;
+        if (!match) {
+            return res.status(400).json({ message: 'scheduled_at must be in YYYY-MM-DDTHH:MM format.' });
+        }
         const when = new Date(scheduled_at);
         if (isNaN(when.getTime()) || when <= new Date()) {
             return res.status(400).json({ message: 'scheduled_at must be a valid future date and time.' });
@@ -93,8 +101,13 @@ exports.createAppointmentPaymentOrder = async (req, res) => {
         // where two patients submit the exact same slot in the same
         // instant — a fully airtight fix needs a DB-level constraint,
         // which is a further improvement, not implemented here.
-        const dateStr = scheduled_at.slice(0, 10);
-        const timeStr = when.toTimeString().slice(0, 8); // "HH:MM:SS", server-local time
+        const dateStr = match[1];
+        const timeStr = `${match[2]}:${match[3]}:${match[4] || '00'}`; // "HH:MM:SS"
+        if (when.getFullYear() !== Number(dateStr.slice(0, 4))
+            || when.getMonth() + 1 !== Number(dateStr.slice(5, 7))
+            || when.getDate() !== Number(dateStr.slice(8, 10))) {
+            return res.status(400).json({ message: 'scheduled_at is not a real calendar date.' });
+        }
         const bookableSlots = await DoctorAvailability.getBookableSlots(doctor_id, dateStr);
         if (!bookableSlots.includes(timeStr)) {
             return res.status(409).json({ message: 'That time is no longer available. Please pick another slot.' });
@@ -372,6 +385,12 @@ exports.updateAppointmentStatus = async (req, res) => {
         }
         if (String(appointment.doctor_id) !== String(req.user.user_id)) {
             return res.status(403).json({ message: 'You can only manage your own appointments.' });
+        }
+
+        // An unpaid hold isn't a real booking yet — the patient may still be
+        // at the payment screen. Doctors can't act on it.
+        if (appointment.payment_status === 'created') {
+            return res.status(409).json({ message: 'This appointment is awaiting payment and cannot be changed yet.' });
         }
 
         const allowedNext = VALID_TRANSITIONS[appointment.status] || [];

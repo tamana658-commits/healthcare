@@ -17,8 +17,13 @@ function loadRazorpayScript() {
     });
 }
 
+const pad2 = (n) => String(n).padStart(2, "0");
+// Local calendar date — toISOString() is UTC and gives yesterday's date for
+// the first 5.5 hours of every day in India.
+const localDateStr = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
 function todayStr() {
-    return new Date().toISOString().slice(0, 10);
+    return localDateStr(new Date());
 }
 
 function BookAppointment() {
@@ -81,7 +86,7 @@ function BookAppointment() {
                         const d = new Date();
                         d.setDate(d.getDate() + i);
                         if (days.includes(d.getDay())) {
-                            setDate(d.toISOString().slice(0, 10));
+                            setDate(localDateStr(d));
                             break;
                         }
                     }
@@ -242,7 +247,7 @@ function BookAppointment() {
     const dateOptions = Array.from({ length: 14 }, (_, i) => {
         const d = new Date();
         d.setDate(d.getDate() + i);
-        return d.toISOString().slice(0, 10);
+        return localDateStr(d);
     });
 
     return (
