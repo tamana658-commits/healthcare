@@ -60,6 +60,22 @@ const Membership = {
         return rows[0];
     },
 
+    // Atomically flips a membership from 'created' to 'active'. The WHERE
+    // clause makes this the one-and-only activation path: a cancelled,
+    // expired or already-active row can never be (re)activated by replaying
+    // an old payment, and two simultaneous verify calls can't both win.
+    // Returns the updated row, or null if it wasn't in 'created' state.
+    async activateIfCreated(membershipId, { current_start, current_end }) {
+        const [result] = await pool.query(
+            `UPDATE memberships
+             SET status = 'active', current_start = ?, current_end = ?
+             WHERE membership_id = ? AND status = 'created'`,
+            [current_start, current_end, membershipId]
+        );
+        if (result.affectedRows === 0) return null;
+        return this.findById(membershipId);
+    },
+
     async updateStatus(membershipId, fields) {
         const allowed = ['status', 'cancel_at_cycle_end', 'current_start', 'current_end', 'razorpay_customer_id'];
         const sets = [];

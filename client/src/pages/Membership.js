@@ -52,7 +52,11 @@ function loadRazorpayScript() {
     });
 }
 
-const LIVE_STATUSES = ["created", "authenticated", "active", "pending"];
+// Only a PAID membership counts as live. 'created' (checkout started but never
+// paid) used to be included, which trapped people in a loop: this page sent
+// them to /my-membership, which offered only "See Membership Plans" — back
+// here — so an abandoned checkout meant they could never buy.
+const LIVE_STATUSES = ["active"];
 
 function Membership() {
     const [billing, setBilling] = useState("monthly");

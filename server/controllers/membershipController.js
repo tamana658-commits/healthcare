@@ -98,28 +98,52 @@ exports.verifyMembershipPayment = async (req, res) => {
         if (String(membership.user_id) !== String(req.user.user_id)) {
             return res.status(403).json({ message: 'This order does not belong to you.' });
         }
-        if (membership.status === 'active') {
-            return res.status(200).json({ message: 'Membership already active.', membership });
-        }
 
+        // Verify the signature FIRST, for every branch below — so the
+        // status-specific answers can't be used to probe order ids.
         const expectedSignature = crypto
             .createHmac('sha256', process.env.Test_Key_Secret)
             .update(`${razorpay_order_id}|${razorpay_payment_id}`)
             .digest('hex');
-
-        if (expectedSignature !== razorpay_signature) {
+        const a = Buffer.from(expectedSignature);
+        const b = Buffer.from(String(razorpay_signature));
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
             return res.status(400).json({ message: 'Payment verification failed.' });
         }
 
+        // Double-click / page refresh after a successful verify: same answer.
+        if (membership.status === 'active') {
+            return res.status(200).json({ message: 'Membership already active.', membership });
+        }
+        // REPLAY GUARD — only a never-activated ('created') order can be
+        // activated. Before, a cancelled or expired membership could be
+        // brought back to life for free by re-sending its original (valid)
+        // payment signature.
+        if (membership.status !== 'created') {
+            return res.status(409).json({
+                message: 'This payment has already been used. Please purchase a new membership.',
+            });
+        }
+
+        // If the patient somehow paid for two orders, the second period starts
+        // when the first ends instead of overlapping (they paid, so they get it).
+        const live = await Membership.findLiveByUserId(req.user.user_id);
         const now = new Date();
-        const end = new Date(now);
+        const start = live && live.current_end && new Date(live.current_end) > now
+            ? new Date(live.current_end)
+            : now;
+        const end = new Date(start);
         end.setDate(end.getDate() + DURATION_DAYS[membership.billing_cycle]);
 
-        const updated = await Membership.updateStatus(membership.membership_id, {
-            status: 'active',
-            current_start: now,
+        const updated = await Membership.activateIfCreated(membership.membership_id, {
+            current_start: start,
             current_end: end,
         });
+        if (!updated) {
+            // Lost a race with a simultaneous verify call; report current state.
+            const current = await Membership.findById(membership.membership_id);
+            return res.status(200).json({ message: 'Membership already active.', membership: current });
+        }
 
         sendMembershipRenewedEmail({ membership: updated }).catch((err) => {
             console.error('Membership email failed (membership is still active):', err.message);
