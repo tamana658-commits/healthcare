@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import DoctorLayout from "../components/DoctorLayout";
+import VideoConsultationsPanel from "../components/Video/VideoConsultationsPanel";
 import { API_BASE } from "../config";
 
 const SPECIALTIES = [
@@ -238,6 +239,8 @@ function DoctorDashboard() {
                                     })
                                 )}
                             </div>
+
+                            <VideoConsultationsPanel appointments={appointments} role="doctor" style={{ marginTop: "24px" }} />
                         </div>
 
                         <div style={styles.sideCol}>

@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import DoctorLayout from "../components/DoctorLayout";
 import { API_BASE } from "../config";
 import Pagination, { paginate } from "../components/Pagination";
-import { isOnline, modeLabel, modeBadgeStyle, joinVideoCall } from "../utils/consultation";
+import { isOnline, modeLabel, modeBadgeStyle } from "../utils/consultation";
+import JoinVideoButton from "../components/Video/JoinVideoButton";
 
 const statusStyles = {
     pending: { background: "#FEF3C7", color: "#92400E" },
@@ -139,13 +140,7 @@ function DoctorAppointments() {
 
                                 <div style={styles.actions}>
                                     {isOnline(appt) && appt.status === "confirmed" && (
-                                        <button
-                                            type="button"
-                                            style={{ ...styles.chatLink, cursor: "pointer", font: "inherit", background: "#0B5FA5", color: "#fff", border: "none" }}
-                                            onClick={() => joinVideoCall(appt.appointment_id, API_BASE)}
-                                        >
-                                            Join video call
-                                        </button>
+                                        <JoinVideoButton appointment={appt} />
                                     )}
                                     {isOnline(appt) && (appt.status === "confirmed" || appt.status === "pending") && (
                                         <Link to="/messages" style={styles.chatLink}>Open chat</Link>

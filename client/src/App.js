@@ -34,6 +34,7 @@ import MyLabBookings from "./pages/MyLabBookings";
 import Health from "./pages/Health";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Message from "./pages/Messages";
+import VideoConsultation from "./pages/VideoConsultation";
 
 
 
@@ -114,8 +115,14 @@ function App() {
                     } />
 
 
+                    <Route path="/video/:appointmentId" element={
+                        <ProtectedRoute allowedRoles={["patient", "doctor"]}><VideoConsultation /></ProtectedRoute>
+                    } />
+
                     <Route path="*" element={<Navigate to="/login" />} />
                 </Routes>
+
+                
                 <Footer />
             </BrowserRouter>
         </CartProvider>

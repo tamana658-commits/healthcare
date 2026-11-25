@@ -3,7 +3,8 @@ import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import DoctorLayout from "../components/DoctorLayout";
 import { API_BASE } from "../config";
-import { isOnline, modeLabel, joinVideoCall } from "../utils/consultation";
+import { isOnline, modeLabel } from "../utils/consultation";
+import JoinVideoButton from "../components/Video/JoinVideoButton";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -378,13 +379,7 @@ function DoctorAvailability() {
                         <Link to={`/prescriptions/${a.appointment_id}`} style={styles.outlineSmall}>Prescription</Link>
                     )}
                     {isOnline(a) && a.status === "confirmed" && (
-                        <button
-                            type="button"
-                            style={{ ...styles.outlineSmall, cursor: "pointer", font: "inherit", background: "#0B5FA5", color: "#fff" }}
-                            onClick={() => joinVideoCall(a.appointment_id, API_BASE)}
-                        >
-                            Join video call
-                        </button>
+                        <JoinVideoButton appointment={a} />
                     )}
                     {isOnline(a) && a.status !== "completed" && (
                         <Link to="/messages" style={styles.outlineSmall}>Open chat</Link>

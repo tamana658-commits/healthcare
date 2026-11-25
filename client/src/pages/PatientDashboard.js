@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import PatientLayout from "../components/PatientLayout";
+import VideoConsultationsPanel from "../components/Video/VideoConsultationsPanel";
 import { useCart } from "../context/CartContext";
 import { API_BASE } from "../config";
 
@@ -182,6 +183,9 @@ function PatientDashboard() {
                             </div>
                         )}
                     </div>
+
+                    {/* Video consultations */}
+                    <VideoConsultationsPanel appointments={appointments} role="patient" />
 
                     {/* Quick actions */}
                     <h2 style={styles.sectionTitle}>Quick Actions</h2>
