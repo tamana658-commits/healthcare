@@ -465,12 +465,15 @@ exports.cancelAppointment = async (req, res) => {
 };
 
 // ---- Video consultation -------------------------------------------------
-// Online appointments get a Jitsi Meet room. The room name is derived from
-// the appointment id plus an HMAC keyed with JWT_SECRET, so it can't be
-// guessed from the id alone, and nothing needs storing in the database —
-// the same appointment always maps to the same room.
+// Online appointments get a Jitsi Meet room. Patient and doctor can both join
+// from 15 minutes before the start time until 3 hours after, once the doctor
+// has confirmed. The room name is derived from the appointment id plus an HMAC
+// keyed with JWT_SECRET, so it can't be guessed and nothing is stored in the
+// database. JITSI_DOMAIN (optional .env) points at a self-hosted Jitsi or JaaS
+// instead of the free public server.
 const VIDEO_OPENS_MINUTES_BEFORE = 15;
 const VIDEO_CLOSES_MINUTES_AFTER = 180;
+const JITSI_DOMAIN = process.env.JITSI_DOMAIN || 'meet.jit.si';
 
 function videoRoomFor(appointmentId) {
     const tag = crypto
@@ -481,8 +484,9 @@ function videoRoomFor(appointmentId) {
     return `ApolloCare-${appointmentId}-${tag}`;
 }
 
-// Patient or doctor of THIS appointment only. Online + confirmed + inside
-// the time window. Returns a URL to open in a new tab.
+// Patient or doctor of THIS appointment only. Returns who is in the
+// consultation and whether the room is 'upcoming', 'open' or 'ended'.
+// The room name / URL are only included while the room is open.
 exports.getVideoLink = async (req, res) => {
     try {
         const appointment = await Appointment.findById(req.params.id);
@@ -498,30 +502,59 @@ exports.getVideoLink = async (req, res) => {
         if (appointment.consultation_mode !== 'online') {
             return res.status(400).json({ message: 'This is an in-clinic appointment, not an online one.' });
         }
-        if (appointment.status !== 'confirmed' || appointment.payment_status === 'created') {
-            return res.status(409).json({ message: 'The video call is available once the doctor has confirmed the appointment.' });
+        if (appointment.payment_status === 'created' || appointment.status === 'cancelled') {
+            return res.status(409).json({ message: 'This appointment is not active, so there is no video room.' });
+        }
+        if (appointment.status === 'pending') {
+            return res.status(409).json({ message: 'The video room becomes available once the doctor confirms the appointment.' });
         }
 
         const start = new Date(appointment.scheduled_at).getTime();
         const now = Date.now();
         const opensAt = start - VIDEO_OPENS_MINUTES_BEFORE * 60 * 1000;
         const closesAt = start + VIDEO_CLOSES_MINUTES_AFTER * 60 * 1000;
-        if (now < opensAt) {
-            return res.status(403).json({
-                message: `The video room opens ${VIDEO_OPENS_MINUTES_BEFORE} minutes before the appointment time.`,
-                opens_at: new Date(opensAt).toISOString(),
-            });
-        }
-        if (now > closesAt) {
-            return res.status(403).json({ message: 'The video room for this appointment has closed.' });
-        }
+
+        let state = 'open';
+        if (appointment.status === 'completed' || now > closesAt) state = 'ended';
+        else if (now < opensAt) state = 'upcoming';
 
         const me = await User.findById(req.user.user_id);
         const display = `${isDoctor ? 'Dr. ' : ''}${(me && me.name) || (isDoctor ? 'Doctor' : 'Patient')}`;
-        const url = `https://meet.jit.si/${videoRoomFor(appointment.appointment_id)}`
-            + `#userInfo.displayName=${encodeURIComponent(JSON.stringify(display))}`;
 
-        res.status(200).json({ url });
+        const payload = {
+            state,
+            role: isDoctor ? 'doctor' : 'patient',
+            server_time: new Date(now).toISOString(),
+            opens_at: new Date(opensAt).toISOString(),
+            closes_at: new Date(closesAt).toISOString(),
+            display_name: display,
+            my_user_id: req.user.user_id,
+            // The other person in the consultation — the in-page chat needs this.
+            other_user_id: isDoctor ? appointment.patient_id : appointment.doctor_id,
+            appointment: {
+                appointment_id: appointment.appointment_id,
+                scheduled_at: appointment.scheduled_at,
+                reason: appointment.reason,
+                status: appointment.status,
+                amount_paid: appointment.amount_paid,
+                payment_status: appointment.payment_status,
+                doctor_name: appointment.doctor_name,
+                doctor_specialty: appointment.doctor_specialty,
+                doctor_city: appointment.doctor_city,
+                patient_name: appointment.patient_name,
+                // A patient's phone number is only for their own doctor.
+                patient_phone: isDoctor ? appointment.patient_phone : undefined,
+            },
+        };
+
+        if (state === 'open') {
+            const room = videoRoomFor(appointment.appointment_id);
+            payload.domain = JITSI_DOMAIN;
+            payload.room = room;
+            payload.url = `https://${JITSI_DOMAIN}/${room}#userInfo.displayName=${encodeURIComponent(JSON.stringify(display))}`;
+        }
+
+        res.status(200).json(payload);
     } catch (err) {
         console.error('Get video link error:', err);
         res.status(500).json({ message: 'Server error while preparing the video call.' });
