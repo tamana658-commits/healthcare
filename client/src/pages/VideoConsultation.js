@@ -70,6 +70,8 @@ function VideoConsultation() {
     const [mediaState, setMediaState] = useState("idle"); // idle | ready | blocked
     const [joinError, setJoinError] = useState("");
     const [elapsed, setElapsed] = useState(0);
+    const [frameLoaded, setFrameLoaded] = useState(false); // the video service page has loaded inside our box
+    const [slowJoin, setSlowJoin] = useState(false);
 
     const previewRef = useRef(null);
     const streamRef = useRef(null);
@@ -175,6 +177,8 @@ function VideoConsultation() {
     /* ---- join the call ---- */
     const joinCall = () => {
         setJoinError("");
+        setFrameLoaded(false);
+        setSlowJoin(false);
         stopPreview(); // release the camera so the call can use it
         setPhase("joining");
     };
@@ -215,6 +219,11 @@ function VideoConsultation() {
                 });
                 apiRef.current = api;
 
+                // Once the video service page is on screen, stop covering it, so its own
+                // messages (for example "waiting for the host" or a login prompt) are visible.
+                const frame = api.getIFrame ? api.getIFrame() : null;
+                if (frame) frame.addEventListener("load", () => setFrameLoaded(true));
+
                 api.addListener("videoConferenceJoined", () => {
                     liveSinceRef.current = Date.now();
                     setPhase("live");
@@ -238,6 +247,16 @@ function VideoConsultation() {
             cancelled = true;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [phase]);
+
+    // If joining takes a while, point to the new-tab fallback.
+    useEffect(() => {
+        if (phase !== "joining") {
+            setSlowJoin(false);
+            return undefined;
+        }
+        const t = setTimeout(() => setSlowJoin(true), 12000);
+        return () => clearTimeout(t);
     }, [phase]);
 
     // Leaving the page should hang up and free the camera.
@@ -379,14 +398,24 @@ function VideoConsultation() {
                                 <>
                                     <div className="vc-stage" style={S.stage}>
                                         <div ref={callBoxRef} style={S.fill} />
-                                        {phase === "joining" && (
+                                        {phase === "joining" && !frameLoaded && (
                                             <div style={S.joining}>
                                                 <div className="vc-spinner" style={S.spinner} />
                                             </div>
                                         )}
                                     </div>
                                     <div style={{ ...S.panel, ...S.callBar }}>
-                                        <span style={S.callTimer}>{phase === "live" ? formatClock(elapsed * 1000) : "Connecting..."}</span>
+                                        <span style={S.callTimer}>
+                                            {phase === "live" ? formatClock(elapsed * 1000) : "Connecting..."}
+                                            {phase === "joining" && slowJoin && (
+                                                <span style={S.slowNote}>
+                                                    {" "}Taking long?{" "}
+                                                    {info.url && (
+                                                        <a href={info.url} target="_blank" rel="noreferrer" className="vc-link" style={S.newTab}>Open in a new tab</a>
+                                                    )}
+                                                </span>
+                                            )}
+                                        </span>
                                         <button className="vc-btn" style={S.leaveBtn} onClick={leaveCall}>Leave call</button>
                                     </div>
                                 </>
@@ -531,6 +560,7 @@ const S = {
 
     callBar: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 16px" },
     callTimer: { fontVariantNumeric: "tabular-nums", fontSize: 14.5, fontWeight: 600, color: "#374151" },
+    slowNote: { fontWeight: 400, color: "#6B7280", fontSize: 13.5 },
     leaveBtn: { background: "#fff", color: "#B91C1C", border: "1px solid #FCA5A5", padding: "8px 18px", borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: "pointer" },
 
     /* chat */
