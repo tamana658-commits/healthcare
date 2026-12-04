@@ -2,11 +2,11 @@
 //
 // "Join video call" button for online appointments. It links to the in-app
 // consultation page (/video/:id), which handles the camera check and the call.
-// It is a solid button while the room is open (15 min before the start until
+// It is a solid button while the room is open (1 min before the start until
 // 3 h after) and an outlined one before that.
 import { Link } from "react-router-dom";
 
-const OPENS_BEFORE_MIN = 15;
+const OPENS_BEFORE_MIN = 1; // keep in step with VIDEO_OPENS_MINUTES_BEFORE on the server
 const CLOSES_AFTER_MIN = 180;
 
 function VideoIcon() {

@@ -461,7 +461,7 @@ function VideoConsultation() {
                                             ) : (
                                                 <>
                                                     <div style={S.actionTitle}>The room opens in {formatClock(opensAt - now)}</div>
-                                                    <div style={S.actionSub}>You can join 15 minutes before the start time.</div>
+                                                    <div style={S.actionSub}>{`You can join ${info.opens_before_min || 1} minute${(info.opens_before_min || 1) === 1 ? "" : "s"} before the start time.`}</div>
                                                 </>
                                             )}
                                             {joinError && <div style={S.errorText}>{joinError}</div>}

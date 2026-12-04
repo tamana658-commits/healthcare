@@ -471,7 +471,10 @@ exports.cancelAppointment = async (req, res) => {
 // keyed with JWT_SECRET, so it can't be guessed and nothing is stored in the
 // database. JITSI_DOMAIN (optional .env) points at a self-hosted Jitsi or JaaS
 // instead of the free public server.
-const VIDEO_OPENS_MINUTES_BEFORE = 15;
+// How many minutes before the start time people can enter the room.
+// Change it here, or set VIDEO_OPENS_MINUTES_BEFORE in .env. (Also change
+// OPENS_BEFORE_MIN in client/src/components/Video/JoinVideoButton.js to match.)
+const VIDEO_OPENS_MINUTES_BEFORE = Number(process.env.VIDEO_OPENS_MINUTES_BEFORE) || 1;
 const VIDEO_CLOSES_MINUTES_AFTER = 180;
 const JITSI_DOMAIN = process.env.JITSI_DOMAIN || 'meet.jit.si';
 
@@ -525,6 +528,7 @@ exports.getVideoLink = async (req, res) => {
             state,
             role: isDoctor ? 'doctor' : 'patient',
             server_time: new Date(now).toISOString(),
+            opens_before_min: VIDEO_OPENS_MINUTES_BEFORE,
             opens_at: new Date(opensAt).toISOString(),
             closes_at: new Date(closesAt).toISOString(),
             display_name: display,

@@ -82,7 +82,7 @@ function sendAppointmentBookedEmails({ appointment, patient, doctor }) {
     const isOnline = appointment.consultation_mode === 'online';
     const modeLine = `<p><strong>Visit type:</strong> ${isOnline ? 'Online consultation' : 'In-clinic visit'}</p>`;
     const onlineNote = isOnline
-        ? '<p>This is an online consultation. Once the doctor confirms, a <strong>Join video call</strong> button appears under <strong>My Appointments</strong> on ApolloCare. It becomes active 15 minutes before your appointment time. You can also use <strong>Messages</strong> to chat with the doctor.</p>'
+        ? '<p>This is an online consultation. Once the doctor confirms, a <strong>Join video call</strong> button appears under <strong>My Appointments</strong> on ApolloCare. It becomes active a minute before your appointment time. You can also use <strong>Messages</strong> to chat with the doctor.</p>'
         : '';
 
     // --- Patient: booking confirmation ---
