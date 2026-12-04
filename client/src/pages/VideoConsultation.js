@@ -199,7 +199,10 @@ function VideoConsultation() {
                     height: "100%",
                     userInfo: { displayName: info.display_name },
                     configOverwrite: {
+                        // Our own page already did the camera check, so skip Jitsi's second "Join meeting" screen.
+                        // (prejoinPageEnabled is the older name, prejoinConfig the current one.)
                         prejoinPageEnabled: false,
+                        prejoinConfig: { enabled: false },
                         startWithAudioMuted: !micOn,
                         startWithVideoMuted: !camOn,
                         disableDeepLinking: true,
