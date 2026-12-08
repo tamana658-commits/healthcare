@@ -465,31 +465,18 @@ exports.cancelAppointment = async (req, res) => {
 };
 
 // ---- Video consultation -------------------------------------------------
-// Online appointments get a Jitsi Meet room. Patient and doctor can both join
-// from 15 minutes before the start time until 3 hours after, once the doctor
-// has confirmed. The room name is derived from the appointment id plus an HMAC
-// keyed with JWT_SECRET, so it can't be guessed and nothing is stored in the
-// database. JITSI_DOMAIN (optional .env) points at a self-hosted Jitsi or JaaS
-// instead of the free public server.
-// How many minutes before the start time people can enter the room.
-// Change it here, or set VIDEO_OPENS_MINUTES_BEFORE in .env. (Also change
-// OPENS_BEFORE_MIN in client/src/components/Video/JoinVideoButton.js to match.)
+// Online appointments get a video room. Patient and doctor can both join from
+// VIDEO_OPENS_MINUTES_BEFORE minutes before the start time until 3 hours after,
+// once the doctor has confirmed. The call itself runs directly between the two
+// browsers (see services/videoSignaling.js); this endpoint only tells the page
+// who is in the consultation and whether the room is upcoming, open or ended.
+// Change VIDEO_OPENS_MINUTES_BEFORE here, or in .env, and also OPENS_BEFORE_MIN in
+// client/src/components/Video/JoinVideoButton.js so the button color agrees.
 const VIDEO_OPENS_MINUTES_BEFORE = Number(process.env.VIDEO_OPENS_MINUTES_BEFORE) || 1;
 const VIDEO_CLOSES_MINUTES_AFTER = 180;
-const JITSI_DOMAIN = process.env.JITSI_DOMAIN || 'meet.jit.si';
-
-function videoRoomFor(appointmentId) {
-    const tag = crypto
-        .createHmac('sha256', process.env.JWT_SECRET)
-        .update(`video:${appointmentId}`)
-        .digest('hex')
-        .slice(0, 20);
-    return `ApolloCare-${appointmentId}-${tag}`;
-}
 
 // Patient or doctor of THIS appointment only. Returns who is in the
 // consultation and whether the room is 'upcoming', 'open' or 'ended'.
-// The room name / URL are only included while the room is open.
 exports.getVideoLink = async (req, res) => {
     try {
         const appointment = await Appointment.findById(req.params.id);
@@ -551,12 +538,6 @@ exports.getVideoLink = async (req, res) => {
             },
         };
 
-        if (state === 'open') {
-            const room = videoRoomFor(appointment.appointment_id);
-            payload.domain = JITSI_DOMAIN;
-            payload.room = room;
-            payload.url = `https://${JITSI_DOMAIN}/${room}#userInfo.displayName=${encodeURIComponent(JSON.stringify(display))}`;
-        }
 
         res.status(200).json(payload);
     } catch (err) {
