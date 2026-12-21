@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import PatientLayout from "../components/PatientLayout";
 import { API_BASE } from "../config";
 import Pagination, { paginate } from "../components/Pagination";
+import MedicalRecords from "../components/MedicalRecords/MedicalRecords";
 
 function MedicalHistory() {
     const [prescriptions, setPrescriptions] = useState([]);
@@ -50,8 +51,12 @@ function MedicalHistory() {
                 <div style={styles.container}>
                     <h1 style={styles.heading}>Medical History</h1>
                     <p style={styles.subtext}>
-                        Every prescription from your past visits, in one place.
+                        Your health records and the prescriptions from past visits, in one place.
                     </p>
+
+                    <MedicalRecords />
+
+                    <h2 style={styles.subheading}>Prescriptions</h2>
 
                     {error && <p style={{ color: "#DC2626" }}>{error}</p>}
 
@@ -116,6 +121,7 @@ const styles = {
         color: "#1F2937",
         margin: "0 0 6px",
     },
+    subheading: { fontFamily: "'Poppins', sans-serif", fontSize: "18px", color: "#1F2937", margin: "32px 0 14px" },
     subtext: { color: "#6B7280", fontSize: "13.5px", marginBottom: "24px" },
     emptyWrap: {
         background: "#fff",

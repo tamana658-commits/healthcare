@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { API_BASE } from "../config";
+import PatientRecords from "../components/MedicalRecords/PatientRecords";
 
 function Prescription() {
     const { appointmentId } = useParams();
@@ -116,6 +117,8 @@ function Prescription() {
                         </p>
                     )}
                 </div>
+
+                {isDoctorView && appointment && <PatientRecords patientId={appointment.patient_id} />}
 
                 {error && <p style={{ color: "#DC2626" }}>{error}</p>}
                 {saveMessage && <p style={{ color: "#1E7E42" }}>{saveMessage}</p>}

@@ -314,7 +314,119 @@ function sendLabStatusEmail({ booking, status }) {
     });
 }
 
+const APP_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
+
+/**
+ * Tells people when an existing appointment changes.
+ *   confirmed / completed -> patient
+ *   cancelled             -> patient, doctor and admin
+ *
+ * @param {Object} params
+ * @param {Object} params.appointment - an appointments row joined with patient_* / doctor_* (Appointment.findById)
+ * @param {string} params.status      - confirmed | completed | cancelled
+ * @param {string} [params.cancelledBy] - 'patient' or 'doctor'
+ */
+function sendAppointmentStatusEmails({ appointment, status, cancelledBy }) {
+    const when = escapeHtml(formatWhen(appointment.scheduled_at));
+    const patientName = escapeHtml(appointment.patient_name);
+    const doctorName = escapeHtml(appointment.doctor_name);
+    const whenLine = `<p><strong>When:</strong> ${when}</p>`;
+
+    if (status === 'confirmed') {
+        const onlineNote = appointment.consultation_mode === 'online'
+            ? '<p>This is an online consultation. The <strong>Join video call</strong> button is under <strong>My Appointments</strong>.</p>'
+            : '';
+        sendMail({
+            to: appointment.patient_email,
+            subject: 'Your ApolloCare appointment is confirmed',
+            html: `
+                <p>Hi ${patientName},</p>
+                <p>Dr. ${doctorName} has confirmed your appointment.</p>
+                ${whenLine}
+                ${onlineNote}
+            `,
+        });
+        return;
+    }
+
+    if (status === 'completed') {
+        sendMail({
+            to: appointment.patient_email,
+            subject: 'Your ApolloCare visit is complete',
+            html: `
+                <p>Hi ${patientName},</p>
+                <p>Your visit with Dr. ${doctorName} has been marked complete.</p>
+                ${whenLine}
+                <p>If the doctor adds a prescription, we'll email you.</p>
+            `,
+        });
+        return;
+    }
+
+    if (status !== 'cancelled') return;
+
+    const refunded = appointment.payment_status === 'refunded';
+    const refundLine = refunded
+        ? `<p>A refund of &#8377;${escapeHtml(appointment.amount_paid)} has been started. It should reach your original payment method in about 5–7 working days.</p>`
+        : '';
+    const who = cancelledBy === 'doctor' ? `Dr. ${doctorName}` : 'you';
+
+    sendMail({
+        to: appointment.patient_email,
+        subject: 'Your ApolloCare appointment was cancelled',
+        html: `
+            <p>Hi ${patientName},</p>
+            <p>Your appointment with Dr. ${doctorName} was cancelled by ${who}.</p>
+            ${whenLine}
+            ${refundLine}
+        `,
+    });
+    sendMail({
+        to: appointment.doctor_email,
+        subject: 'Appointment cancelled',
+        html: `
+            <p>Hi Dr. ${doctorName},</p>
+            <p>The appointment with <strong>${patientName}</strong> was cancelled by ${cancelledBy === 'doctor' ? 'you' : 'the patient'}.</p>
+            ${whenLine}
+        `,
+    });
+    sendMail({
+        to: ADMIN_EMAIL,
+        subject: 'Appointment cancelled (copy)',
+        html: `
+            <p>An appointment was cancelled by the ${escapeHtml(cancelledBy)}.</p>
+            <p><strong>Patient:</strong> ${patientName}</p>
+            <p><strong>Doctor:</strong> Dr. ${doctorName}</p>
+            ${whenLine}
+            ${refunded ? `<p>Refunded: &#8377;${escapeHtml(appointment.amount_paid)}</p>` : ''}
+        `,
+    });
+}
+
+/**
+ * Tells the patient a prescription was added or changed. The medical text
+ * itself is deliberately left out of the email; the link needs a login.
+ *
+ * @param {Object} params
+ * @param {Object} params.appointment - Appointment.findById row
+ * @param {boolean} params.isUpdate
+ */
+function sendPrescriptionEmail({ appointment, isUpdate }) {
+    const link = `${APP_URL}/prescriptions/${appointment.appointment_id}`;
+    sendMail({
+        to: appointment.patient_email,
+        subject: isUpdate ? 'Your ApolloCare prescription was updated' : 'Your ApolloCare prescription is ready',
+        html: `
+            <p>Hi ${escapeHtml(appointment.patient_name)},</p>
+            <p>Dr. ${escapeHtml(appointment.doctor_name)} has ${isUpdate ? 'updated' : 'added'} the prescription for your visit on ${escapeHtml(formatWhen(appointment.scheduled_at))}.</p>
+            <p><a href="${escapeHtml(link)}">View prescription</a></p>
+        `,
+    });
+}
+
 module.exports = {
+    sendAppointmentStatusEmails,
+    sendPrescriptionEmail,
     sendLabStatusEmail,
     sendOrderStatusEmail,
     sendPasswordResetEmail,

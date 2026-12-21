@@ -1,6 +1,7 @@
 // server/controllers/prescriptionController.js
 const Prescription = require('../models/Prescription');
 const Appointment = require('../models/Appointment');
+const { sendPrescriptionEmail } = require('../services/emailService');
 
 // Doctor-only — create or update the prescription for one of their own
 // COMPLETED appointments. There's at most one prescription per
@@ -41,6 +42,11 @@ exports.savePrescription = async (req, res) => {
                 patient_id: appointment.patient_id,
                 content: content.trim(),
             });
+
+        // Saving the same text again is not news, so no second email.
+        if (!existing || existing.content !== content.trim()) {
+            sendPrescriptionEmail({ appointment, isUpdate: Boolean(existing) });
+        }
 
         res.status(200).json({ message: 'Prescription saved.', prescription });
     } catch (err) {

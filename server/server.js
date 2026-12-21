@@ -24,6 +24,7 @@ const labBookingRoutes = require('./routes/labBookingRoutes');
 const membershipRoutes = require('./routes/membershipRoutes');
 const contactRoutes = require('./routes/contactRoutes');
 const messageRoutes = require('./routes/messageRoutes');
+const medicalRecordRoutes = require('./routes/medicalRecordRoutes');
 
 const app = express();
 
@@ -56,6 +57,7 @@ app.use('/api/lab-bookings', labBookingRoutes);
 app.use('/api/membership', membershipRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/messages', messageRoutes);
+app.use('/api/medical-records', medicalRecordRoutes);
 
 app.get('/', (req, res) => {
     res.send('ApolloCare API is running.');

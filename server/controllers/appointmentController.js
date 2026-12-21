@@ -4,7 +4,7 @@ const Razorpay = require('razorpay');
 const Appointment = require('../models/Appointment');
 const User = require('../models/User');
 const DoctorAvailability = require('../models/DoctorAvailability');
-const { sendAppointmentBookedEmails } = require('../services/emailService');
+const { sendAppointmentBookedEmails, sendAppointmentStatusEmails } = require('../services/emailService');
 const { syncAppointmentBooked, syncAppointmentCancelled } = require('../services/googleCalendarService');
 const { refundPayment } = require('../services/refundService');
 
@@ -412,6 +412,8 @@ exports.updateAppointmentStatus = async (req, res) => {
         // A cancelled appointment is removed from Google Calendar too.
         if (status === 'cancelled') syncAppointmentCancelled(appointment);
 
+        sendAppointmentStatusEmails({ appointment: updated, status, cancelledBy: 'doctor' });
+
         const message = updated.payment_status === 'refunded'
             ? `Appointment cancelled. ₹${updated.amount_paid} has been refunded to the patient.`
             : 'Appointment updated.';
@@ -452,6 +454,11 @@ exports.cancelAppointment = async (req, res) => {
 
         // Remove it from Google Calendar too.
         syncAppointmentCancelled(appointment);
+
+        // An unpaid hold was never announced as a booking, so stay quiet about it.
+        if (appointment.payment_status !== 'created') {
+            sendAppointmentStatusEmails({ appointment: updated, status: 'cancelled', cancelledBy: 'patient' });
+        }
 
         const message = updated.payment_status === 'refunded'
             ? `Appointment cancelled. Your ₹${updated.amount_paid} refund has been started and should reach your original payment method in about 5–7 working days.`

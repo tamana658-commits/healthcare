@@ -6,6 +6,7 @@ import { API_BASE } from "../config";
 import Pagination, { paginate } from "../components/Pagination";
 import { isOnline, modeLabel, modeBadgeStyle } from "../utils/consultation";
 import JoinVideoButton from "../components/Video/JoinVideoButton";
+import PatientRecords from "../components/MedicalRecords/PatientRecords";
 
 const statusStyles = {
     pending: { background: "#FEF3C7", color: "#92400E" },
@@ -136,6 +137,9 @@ function DoctorAppointments() {
                                         {when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
                                     </p>
                                     {appt.reason && <p style={styles.reason}>"{appt.reason}"</p>}
+                                    {(appt.status === "confirmed" || appt.status === "completed") && (
+                                        <PatientRecords patientId={appt.patient_id} />
+                                    )}
                                 </div>
 
                                 <div style={styles.actions}>
