@@ -9,6 +9,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const { startCleanupJobs } = require('./jobs/cleanup');
 const JWT_SECRET = require('./config/jwt');
+const User = require('./models/User');
 
 const authRoutes = require('./routes/authRoutes');
 const adminRoutes = require('./routes/adminRoutes');
@@ -90,13 +91,16 @@ const io = new Server(server, {
 // (sent as `auth: { token }` from the frontend's socket.io-client config).
 // A connection with no/invalid token is rejected before it's accepted,
 // same as verifyToken does for REST requests.
-io.use((socket, next) => {
+io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
     if (!token) {
         return next(new Error('No token provided.'));
     } 
     try {
         const decoded = jwt.verify(token, JWT_SECRET);
+        if (decoded.role === 'doctor' && !(await User.isActive(decoded.user_id))) {
+            return next(new Error('This account has been disabled.'));
+        }
         socket.user = decoded;
         next();
     } catch (err) {

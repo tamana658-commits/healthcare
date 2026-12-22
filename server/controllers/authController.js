@@ -107,6 +107,11 @@ exports.login = async (req, res) => {
             return res.status(401).json({ message: 'Invalid credentials.' });
         }
 
+        // Checked after the password, so it tells a stranger nothing.
+        if (!user.is_active) {
+            return res.status(403).json({ message: 'This account has been disabled. Please contact the clinic.' });
+        }
+
         const token = jwt.sign(
             { user_id: user.user_id, role: user.role },
             JWT_SECRET,
@@ -195,4 +200,32 @@ exports.resetPassword = async (req, res) => {
         console.error('Reset password error:', err);
         res.status(500).json({ message: 'Server error while resetting the password.' });
     }
+};
+
+// The signed-in person's own account details.
+exports.getMe = async (req, res) => {
+    const user = await User.findById(req.user.user_id);
+    if (!user) return res.status(404).json({ message: 'Account not found.' });
+    res.json({ user: { name: user.name, email: user.email, phone: user.phone, role: user.role, created_at: user.created_at } });
+};
+
+// Change password while signed in. A wrong current password answers 400, not
+// 401, because the app treats 401 as "session over" and would log them out.
+exports.changePassword = async (req, res) => {
+    const { current_password, new_password } = req.body;
+    if (typeof current_password !== 'string' || typeof new_password !== 'string' || !current_password) {
+        return res.status(400).json({ message: 'Current and new password are required.' });
+    }
+    if (new_password.length < MIN_PASSWORD_LENGTH) {
+        return res.status(400).json({ message: `New password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
+    }
+    const hash = await User.findPasswordHash(req.user.user_id);
+    if (!hash || !(await bcrypt.compare(current_password, hash))) {
+        return res.status(400).json({ message: 'Current password is incorrect.' });
+    }
+    if (new_password === current_password) {
+        return res.status(400).json({ message: 'Choose a password different from the current one.' });
+    }
+    await User.updatePassword(req.user.user_id, await bcrypt.hash(new_password, 10));
+    res.json({ message: 'Password changed.' });
 };

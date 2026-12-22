@@ -25,6 +25,14 @@ const Medicine = {
         return { medicine_id: result.insertId, name, category, pack, price };
     },
 
+    async update(medicineId, { name, category, pack, price }) {
+        await pool.query(
+            'UPDATE medicines SET name = ?, category = ?, pack = ?, price = ? WHERE medicine_id = ?',
+            [name, category, pack, price, medicineId]
+        );
+        return this.findById(medicineId);
+    },
+
     async countOrderItemsFor(medicineId) {
         const [[{ count }]] = await pool.query(
             'SELECT COUNT(*) AS count FROM order_items WHERE medicine_id = ?',

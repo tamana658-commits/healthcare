@@ -31,7 +31,7 @@ const User = {
     // includes email and phone. Public routes use findPublicDoctorById.
     async findById(userId) {
         const [rows] = await pool.query(
-            `SELECT user_id, name, email, phone, role, specialty, city, consultation_fee, created_at
+            `SELECT user_id, name, email, phone, role, specialty, city, consultation_fee, is_active, created_at
              FROM users WHERE user_id = ? LIMIT 1`,
             [userId]
         );
@@ -42,10 +42,14 @@ const User = {
     // contact details, so email and phone stay here.
     async findAllDoctors() {
         const [rows] = await pool.query(
-            `SELECT user_id, name, email, phone, specialty, city, consultation_fee, created_at
-             FROM users
-             WHERE role = 'doctor'
-             ORDER BY created_at DESC`
+            `SELECT u.user_id, u.name, u.email, u.phone, u.specialty, u.city, u.consultation_fee,
+                    u.is_active, u.created_at,
+                    (SELECT COUNT(*) FROM appointments a
+                      WHERE a.doctor_id = u.user_id AND a.status IN ('pending', 'confirmed')
+                        AND a.payment_status != 'created' AND a.scheduled_at > NOW()) AS upcoming_count
+             FROM users u
+             WHERE u.role = 'doctor'
+             ORDER BY u.created_at DESC`
         );
         return rows;
     },
@@ -56,7 +60,7 @@ const User = {
     async findCompletedDoctors({ specialty, city, limit, offset } = {}) {
         let query = `SELECT user_id, name, specialty, city, consultation_fee, created_at
                      FROM users
-                     WHERE role = 'doctor' AND specialty IS NOT NULL AND city IS NOT NULL`;
+                     WHERE role = 'doctor' AND is_active = 1 AND specialty IS NOT NULL AND city IS NOT NULL`;
         const params = [];
 
         if (specialty) {
@@ -84,7 +88,7 @@ const User = {
     // NEW — how many doctors match the same filters (for "page 2 of 5").
     async countCompletedDoctors({ specialty, city } = {}) {
         let query = `SELECT COUNT(*) AS count FROM users
-                     WHERE role = 'doctor' AND specialty IS NOT NULL AND city IS NOT NULL`;
+                     WHERE role = 'doctor' AND is_active = 1 AND specialty IS NOT NULL AND city IS NOT NULL`;
         const params = [];
 
         if (specialty) {
@@ -107,7 +111,7 @@ const User = {
         const [rows] = await pool.query(
             `SELECT user_id, name, specialty, city, consultation_fee
              FROM users
-             WHERE user_id = ? AND role = 'doctor'
+             WHERE user_id = ? AND role = 'doctor' AND is_active = 1
                AND specialty IS NOT NULL AND city IS NOT NULL
              LIMIT 1`,
             [userId]
@@ -149,6 +153,28 @@ const User = {
             [doctorId]
         );
         return count;
+    },
+
+    async isActive(userId) {
+        const [rows] = await pool.query('SELECT is_active FROM users WHERE user_id = ?', [userId]);
+        return Boolean(rows[0] && rows[0].is_active);
+    },
+
+    async updateDoctorByAdmin(userId, { name, email, phone, specialty, city, consultation_fee }) {
+        await pool.query(
+            `UPDATE users SET name = ?, email = ?, phone = ?, specialty = ?, city = ?, consultation_fee = ?
+             WHERE user_id = ? AND role = 'doctor'`,
+            [name, email, phone, specialty, city, consultation_fee, userId]
+        );
+    },
+
+    async setActive(userId, active) {
+        await pool.query("UPDATE users SET is_active = ? WHERE user_id = ? AND role = 'doctor'", [active ? 1 : 0, userId]);
+    },
+
+    async findPasswordHash(userId) {
+        const [rows] = await pool.query('SELECT password FROM users WHERE user_id = ?', [userId]);
+        return rows[0] && rows[0].password;
     },
 
     async updatePassword(userId, hashedPassword) {

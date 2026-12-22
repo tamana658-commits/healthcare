@@ -24,6 +24,7 @@ const migrations = [
     ['019_add_google_event_id', require('./migrations/019_add_google_event_id')],
     ['020_add_consultation_mode', require('./migrations/020_add_consultation_mode')],
     ['021_create_medical_records', require('./migrations/021_create_medical_records')],
+    ['022_add_user_active', require('./migrations/022_add_user_active')],
 
 
 ];

@@ -3,6 +3,9 @@ const express = require('express');
 const router = express.Router();
 const {
     registerDoctor,
+    updateDoctor,
+    setDoctorStatus,
+    updateMedicine,
     addMedicine,
     getAllDoctors,
     deleteDoctor,
@@ -20,6 +23,9 @@ const requireRole = require('../middlewares/roleMiddleware');
 router.post('/doctors', verifyToken, requireRole('admin'), registerDoctor);
 router.get('/doctors', verifyToken, requireRole('admin'), getAllDoctors);
 router.delete('/doctors/:id', verifyToken, requireRole('admin'), deleteDoctor);
+router.put('/doctors/:id', verifyToken, requireRole('admin'), updateDoctor);
+router.patch('/doctors/:id/status', verifyToken, requireRole('admin'), setDoctorStatus);
+router.put('/medicines/:id', verifyToken, requireRole('admin'), updateMedicine);
 router.post('/medicines', verifyToken, requireRole('admin'), addMedicine);
 
 router.get('/analytics', verifyToken, requireRole('admin'), getDashboardStats);

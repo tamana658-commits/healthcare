@@ -80,6 +80,7 @@ const ICONS = {
     appointments: "M3 4h18v18H3z M16 2v4 M8 2v4 M3 10h18",
     labs: "M9 2v6.5L4.5 17a2 2 0 0 0 1.8 3h11.4a2 2 0 0 0 1.8-3L15 8.5V2 M9 2h6 M8 15h8",
     messages: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M22 6l-10 7L2 6",
+    account: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
     logout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9",
 };
 
@@ -99,15 +100,28 @@ const NAV = [
     ["appointments", "Appointments"],
     ["labs", "Lab Bookings"],
     ["messages", "Contact Messages"],
+    ["account", "My Account"],
 ];
 
-function PageTitle({ title, subtitle }) {
+function PageTitle({ title, subtitle, action }) {
     return (
-        <div style={{ marginBottom: "22px" }}>
-            <p style={S.eyebrow}>ADMIN DASHBOARD</p>
-            <h1 style={S.title}>{title}</h1>
-            {subtitle && <p style={S.subtitle}>{subtitle}</p>}
+        <div style={S.pageHead}>
+            <div>
+                <p style={S.eyebrow}>ADMIN DASHBOARD</p>
+                <h1 style={S.title}>{title}</h1>
+                {subtitle && <p style={S.subtitle}>{subtitle}</p>}
+            </div>
+            {action}
         </div>
+    );
+}
+
+function Field({ label, ...props }) {
+    return (
+        <label style={S.fieldLabel}>
+            {label}
+            <input style={{ ...S.input, marginTop: "6px" }} {...props} />
+        </label>
     );
 }
 
@@ -535,66 +549,126 @@ function LabsTab({ bookings, api, onBookingUpdated, flash }) {
 /* Doctors                                                             */
 /* ------------------------------------------------------------------ */
 function DoctorsTab({ doctors, api, reload, flash }) {
-    const empty = { name: "", email: "", phone: "", password: "", specialty: "", city: "" };
-    const [form, setForm] = useState(empty);
+    const empty = { name: "", email: "", phone: "", password: "", specialty: "", city: "", consultation_fee: "" };
+    const [form, setForm] = useState(null); // null = closed; has user_id when editing
     const [saving, setSaving] = useState(false);
+    const [search, setSearch] = useState("");
+    const [filter, setFilter] = useState("all");
     const [page, setPage] = useState(1);
-    const view = paginate(doctors, page);
+    useEffect(() => { setPage(1); }, [search, filter]);
 
+    const active = doctors.filter((d) => d.is_active);
+    const q = search.trim().toLowerCase();
+    const rows = doctors.filter((d) =>
+        (filter === "all" || (filter === "active") === Boolean(d.is_active)) &&
+        (!q || [d.name, d.email, d.phone, d.specialty, d.city].some((v) => (v || "").toLowerCase().includes(q))));
+    const view = paginate(rows, page);
+    const editing = Boolean(form?.user_id);
     const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-    const add = async (e) => {
-        e.preventDefault();
-        setSaving(true);
+    // Sends a request, shows the result and refreshes the list.
+    const send = async (path, options) => {
         try {
-            const { ok, body } = await api("/admin/doctors", { method: "POST", body: JSON.stringify(form) });
-            if (ok) { flash("success", body.message); setForm(empty); reload(); }
-            else flash("error", body.message || "Could not create the doctor account.");
-        } catch (err) { flash("error", "Could not connect to server."); }
-        finally { setSaving(false); }
+            const { ok, body } = await api(path, options);
+            flash(ok ? "success" : "error", body.message || (ok ? "Done." : "Something went wrong."));
+            if (ok) reload();
+            return ok;
+        } catch (err) {
+            flash("error", "Could not connect to server.");
+            return false;
+        }
     };
 
-    const remove = async (d) => {
+    const save = async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        const ok = await send(editing ? `/admin/doctors/${form.user_id}` : "/admin/doctors",
+            { method: editing ? "PUT" : "POST", body: JSON.stringify(form) });
+        setSaving(false);
+        if (ok) setForm(null);
+    };
+
+    const startEdit = (d) => {
+        setForm({
+            user_id: d.user_id, name: d.name, email: d.email, phone: d.phone,
+            specialty: d.specialty || "", city: d.city || "", consultation_fee: d.consultation_fee ?? "",
+        });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    const toggle = (d) => {
+        const booked = d.upcoming_count > 0
+            ? `\n\nThey have ${d.upcoming_count} upcoming appointment(s). These stay booked and patients are NOT told automatically.`
+            : "";
+        if (d.is_active && !window.confirm(`Disable Dr. ${d.name}? They won't be able to log in or be booked.${booked}`)) return;
+        send(`/admin/doctors/${d.user_id}/status`, { method: "PATCH", body: JSON.stringify({ active: !d.is_active }) });
+    };
+
+    const remove = (d) => {
         if (!window.confirm(`Delete Dr. ${d.name}? This cannot be undone.`)) return;
-        try {
-            const { ok, body } = await api(`/admin/doctors/${d.user_id}`, { method: "DELETE" });
-            flash(ok ? "success" : "error", body.message || (ok ? "Doctor deleted." : "Could not delete."));
-            if (ok) reload();
-        } catch (err) { flash("error", "Could not connect to server."); }
+        send(`/admin/doctors/${d.user_id}`, { method: "DELETE" });
     };
 
     return (
         <>
-            <PageTitle title="Doctors" subtitle={`${doctors.length} doctor account${doctors.length === 1 ? "" : "s"}.`} />
-            <form style={S.card} onSubmit={add}>
-                <p style={S.detailHeading}>Add a doctor account</p>
-                <div style={S.formGrid}>
-                    <input style={S.input} name="name" placeholder="Full name" value={form.name} onChange={change} required />
-                    <input style={S.input} type="email" name="email" placeholder="Email" value={form.email} onChange={change} required />
-                    <input style={S.input} name="phone" placeholder="10-digit phone" value={form.phone} onChange={change} required />
-                    <input style={S.input} type="password" name="password" placeholder="Temporary password (min 6)" value={form.password} onChange={change} required minLength={6} />
-                    <input style={S.input} name="specialty" placeholder="Specialty (optional)" value={form.specialty} onChange={change} />
-                    <input style={S.input} name="city" placeholder="City (optional)" value={form.city} onChange={change} />
+            <PageTitle title="Doctors" subtitle="Add, edit and manage doctor accounts."
+                action={<button type="button" style={S.primaryBtn} onClick={() => setForm(empty)}>+ Add doctor</button>} />
+
+            {form && (
+                <form style={{ ...S.card, marginBottom: "20px" }} onSubmit={save}>
+                    <p style={S.detailHeading}>{editing ? "Edit doctor" : "Add a doctor account"}</p>
+                    <div style={S.formGrid}>
+                        <Field label="Full name" name="name" value={form.name} onChange={change} required />
+                        <Field label="Email" type="email" name="email" value={form.email} onChange={change} required />
+                        <Field label="Phone (10 digits)" name="phone" value={form.phone} onChange={change} required pattern="\d{10}" />
+                        {!editing && <Field label="Temporary password (min 6)" type="password" name="password" value={form.password} onChange={change} required minLength={6} autoComplete="new-password" />}
+                        <Field label="Specialty" name="specialty" value={form.specialty} onChange={change} />
+                        <Field label="City" name="city" value={form.city} onChange={change} />
+                        {editing && <Field label="Consultation fee (₹)" type="number" min="0" step="0.01" name="consultation_fee" value={form.consultation_fee} onChange={change} />}
+                    </div>
+                    <div style={S.btnRow}>
+                        <button style={S.primaryBtn} disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Create doctor"}</button>
+                        <button type="button" style={S.ghostBtn} onClick={() => setForm(null)}>Cancel</button>
+                    </div>
+                </form>
+            )}
+
+            <StatTiles active={filter} onPick={setFilter} items={[
+                { key: "all", label: "All doctors", value: doctors.length },
+                { key: "active", label: "Active", value: active.length },
+                { key: "disabled", label: "Disabled", value: doctors.length - active.length },
+            ]} />
+
+            <div style={S.card}>
+                <div style={S.toolbar}>
+                    <input style={{ ...S.input, maxWidth: "320px" }} placeholder="Search name, contact, specialty or city" value={search} onChange={(e) => setSearch(e.target.value)} />
                 </div>
-                <button style={{ ...S.primaryBtn, marginTop: "14px" }} disabled={saving}>{saving ? "Creating..." : "Create doctor"}</button>
-            </form>
-            <div style={{ ...S.card, marginTop: "20px" }}>
                 <div style={S.tableWrap}>
                     <table style={S.table}>
-                        <thead><tr>{["Doctor", "Contact", "Specialty", "City", "Fee", "Joined", ""].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+                        <thead><tr>{["Doctor", "Contact", "Specialty", "Fee", "Status", ""].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
                         <tbody>
                             {view.pageItems.map((d) => (
                                 <tr key={d.user_id}>
-                                    <td style={S.td}><strong>Dr. {d.name}</strong></td>
+                                    <td style={S.td}>
+                                        <div style={S.nameCell}>
+                                            <div style={S.avatar}>{d.name.charAt(0).toUpperCase()}</div>
+                                            <div><strong>Dr. {d.name}</strong><br /><span style={S.muted}>Joined {fmtDate(d.created_at)}</span></div>
+                                        </div>
+                                    </td>
                                     <td style={S.td}>{d.email}<br /><span style={S.muted}>{d.phone}</span></td>
-                                    <td style={S.td}>{d.specialty || <span style={S.muted}>Not set</span>}</td>
-                                    <td style={S.td}>{d.city || <span style={S.muted}>Not set</span>}</td>
+                                    <td style={S.td}>{d.specialty || <span style={S.muted}>Not set</span>}<br /><span style={S.muted}>{d.city || "City not set"}</span></td>
                                     <td style={S.td}>{d.consultation_fee != null ? money(d.consultation_fee) : "—"}</td>
-                                    <td style={S.td}>{fmtDate(d.created_at)}</td>
-                                    <td style={S.td}><button style={S.dangerBtn} onClick={() => remove(d)}>Delete</button></td>
+                                    <td style={S.td}><Badge tone={d.is_active ? "green" : "red"}>{d.is_active ? "Active" : "Disabled"}</Badge></td>
+                                    <td style={S.td}>
+                                        <div style={S.actions}>
+                                            <button type="button" style={S.ghostBtn} onClick={() => startEdit(d)}>Edit</button>
+                                            <button type="button" style={S.ghostBtn} onClick={() => toggle(d)}>{d.is_active ? "Disable" : "Enable"}</button>
+                                            <button type="button" style={S.dangerBtn} onClick={() => remove(d)}>Delete</button>
+                                        </div>
+                                    </td>
                                 </tr>
                             ))}
-                            {doctors.length === 0 && <tr><td colSpan={7} style={S.empty}>No doctors yet.</td></tr>}
+                            {rows.length === 0 && <tr><td colSpan={6} style={S.empty}>No doctors found.</td></tr>}
                         </tbody>
                     </table>
                 </div>
@@ -609,7 +683,7 @@ function DoctorsTab({ doctors, api, reload, flash }) {
 /* ------------------------------------------------------------------ */
 function MedicinesTab({ medicines, api, reload, flash }) {
     const empty = { name: "", category: "", pack: "", price: "" };
-    const [form, setForm] = useState(empty);
+    const [form, setForm] = useState(null); // null = closed; has medicine_id when editing
     const [saving, setSaving] = useState(false);
     const [search, setSearch] = useState("");
     const [page, setPage] = useState(1);
@@ -618,42 +692,62 @@ function MedicinesTab({ medicines, api, reload, flash }) {
     const q = search.trim().toLowerCase();
     const rows = medicines.filter((m) => !q || m.name.toLowerCase().includes(q) || (m.category || "").toLowerCase().includes(q));
     const view = paginate(rows, page);
+    const editing = Boolean(form?.medicine_id);
     const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-    const add = async (e) => {
-        e.preventDefault();
-        setSaving(true);
+    const send = async (path, options) => {
         try {
-            const { ok, body } = await api("/admin/medicines", { method: "POST", body: JSON.stringify(form) });
-            if (ok) { flash("success", body.message); setForm(empty); reload(); }
-            else flash("error", body.message || "Could not add the medicine.");
-        } catch (err) { flash("error", "Could not connect to server."); }
-        finally { setSaving(false); }
+            const { ok, body } = await api(path, options);
+            flash(ok ? "success" : "error", body.message || (ok ? "Done." : "Something went wrong."));
+            if (ok) reload();
+            return ok;
+        } catch (err) {
+            flash("error", "Could not connect to server.");
+            return false;
+        }
     };
 
-    const remove = async (m) => {
+    const save = async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        const ok = await send(editing ? `/admin/medicines/${form.medicine_id}` : "/admin/medicines",
+            { method: editing ? "PUT" : "POST", body: JSON.stringify(form) });
+        setSaving(false);
+        if (ok) setForm(null);
+    };
+
+    const startEdit = (m) => {
+        setForm({ medicine_id: m.medicine_id, name: m.name, category: m.category || "", pack: m.pack || "", price: m.price });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    const remove = (m) => {
         if (!window.confirm(`Delete "${m.name}" from the shop?`)) return;
-        try {
-            const { ok, body } = await api(`/medicines/${m.medicine_id}`, { method: "DELETE" });
-            flash(ok ? "success" : "error", body.message || (ok ? "Medicine deleted." : "Could not delete."));
-            if (ok) reload();
-        } catch (err) { flash("error", "Could not connect to server."); }
+        send(`/medicines/${m.medicine_id}`, { method: "DELETE" });
     };
 
     return (
         <>
-            <PageTitle title="Medicines" subtitle={`${medicines.length} product${medicines.length === 1 ? "" : "s"} in the shop.`} />
-            <form style={S.card} onSubmit={add}>
-                <p style={S.detailHeading}>Add a medicine</p>
-                <div style={S.formGrid}>
-                    <input style={S.input} name="name" placeholder="Name" value={form.name} onChange={change} required />
-                    <input style={S.input} name="category" placeholder="Category" value={form.category} onChange={change} required />
-                    <input style={S.input} name="pack" placeholder="Pack (e.g. 10 tablets)" value={form.pack} onChange={change} required />
-                    <input style={S.input} type="number" min="1" step="0.01" name="price" placeholder="Price (₹)" value={form.price} onChange={change} required />
-                </div>
-                <button style={{ ...S.primaryBtn, marginTop: "14px" }} disabled={saving}>{saving ? "Adding..." : "Add medicine"}</button>
-            </form>
-            <div style={{ ...S.card, marginTop: "20px" }}>
+            <PageTitle title="Medicines" subtitle={`${medicines.length} product${medicines.length === 1 ? "" : "s"} in the shop.`}
+                action={<button type="button" style={S.primaryBtn} onClick={() => setForm(empty)}>+ Add medicine</button>} />
+
+            {form && (
+                <form style={{ ...S.card, marginBottom: "20px" }} onSubmit={save}>
+                    <p style={S.detailHeading}>{editing ? "Edit medicine" : "Add a medicine"}</p>
+                    <div style={S.formGrid}>
+                        <Field label="Name" name="name" value={form.name} onChange={change} required />
+                        <Field label="Category" name="category" value={form.category} onChange={change} required />
+                        <Field label="Pack (e.g. 10 tablets)" name="pack" value={form.pack} onChange={change} required />
+                        <Field label="Price (₹)" type="number" min="0.01" step="0.01" name="price" value={form.price} onChange={change} required />
+                    </div>
+                    <div style={S.btnRow}>
+                        <button style={S.primaryBtn} disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Add medicine"}</button>
+                        <button type="button" style={S.ghostBtn} onClick={() => setForm(null)}>Cancel</button>
+                    </div>
+                </form>
+            )}
+
+            <div style={S.card}>
                 <div style={S.toolbar}>
                     <input style={{ ...S.input, maxWidth: "300px" }} placeholder="Search medicines" value={search} onChange={(e) => setSearch(e.target.value)} />
                 </div>
@@ -664,11 +758,16 @@ function MedicinesTab({ medicines, api, reload, flash }) {
                             {view.pageItems.map((m) => (
                                 <tr key={m.medicine_id}>
                                     <td style={S.td}><strong>{m.name}</strong></td>
-                                    <td style={S.td}>{m.category}</td>
+                                    <td style={S.td}><Badge tone="blue">{m.category}</Badge></td>
                                     <td style={S.td}>{m.pack}</td>
                                     <td style={S.td}>{money(m.price)}</td>
                                     <td style={S.td}>{fmtDate(m.created_at)}</td>
-                                    <td style={S.td}><button style={S.dangerBtn} onClick={() => remove(m)}>Delete</button></td>
+                                    <td style={S.td}>
+                                        <div style={S.actions}>
+                                            <button type="button" style={S.ghostBtn} onClick={() => startEdit(m)}>Edit</button>
+                                            <button type="button" style={S.dangerBtn} onClick={() => remove(m)}>Delete</button>
+                                        </div>
+                                    </td>
                                 </tr>
                             ))}
                             {rows.length === 0 && <tr><td colSpan={6} style={S.empty}>No medicines found.</td></tr>}
@@ -676,6 +775,58 @@ function MedicinesTab({ medicines, api, reload, flash }) {
                     </table>
                 </div>
                 <Pagination page={view.page} totalPages={view.totalPages} total={view.total} onPageChange={setPage} scroll={false} />
+            </div>
+        </>
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/* My account                                                          */
+/* ------------------------------------------------------------------ */
+function AccountTab({ api, flash }) {
+    const empty = { current_password: "", new_password: "", confirm: "" };
+    const [me, setMe] = useState(null);
+    const [form, setForm] = useState(empty);
+    const [saving, setSaving] = useState(false);
+    const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+
+    useEffect(() => {
+        api("/me").then(({ ok, body }) => { if (ok) setMe(body.user); }).catch(() => {});
+    }, [api]);
+
+    const save = async (e) => {
+        e.preventDefault();
+        if (form.new_password !== form.confirm) return flash("error", "The new passwords don't match.");
+        setSaving(true);
+        try {
+            const { ok, body } = await api("/change-password", { method: "POST", body: JSON.stringify(form) });
+            flash(ok ? "success" : "error", body.message || "Could not change the password.");
+            if (ok) setForm(empty);
+        } catch (err) { flash("error", "Could not connect to server."); }
+        finally { setSaving(false); }
+    };
+
+    return (
+        <>
+            <PageTitle title="My Account" subtitle="Your sign-in details." />
+            <div style={S.accountGrid}>
+                <div style={S.card}>
+                    <p style={S.detailHeading}>Profile</p>
+                    {me ? (
+                        [["Name", me.name], ["Email", me.email], ["Phone", me.phone], ["Role", "Administrator"], ["Member since", fmtDate(me.created_at)]].map(([label, value]) => (
+                            <div key={label} style={S.profileRow}><span style={S.muted}>{label}</span><strong>{value}</strong></div>
+                        ))
+                    ) : <p style={S.muted}>Loading...</p>}
+                </div>
+                <form style={S.card} onSubmit={save}>
+                    <p style={S.detailHeading}>Change password</p>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                        <Field label="Current password" type="password" name="current_password" value={form.current_password} onChange={change} required autoComplete="current-password" />
+                        <Field label="New password (min 6)" type="password" name="new_password" value={form.new_password} onChange={change} required minLength={6} autoComplete="new-password" />
+                        <Field label="Confirm new password" type="password" name="confirm" value={form.confirm} onChange={change} required minLength={6} autoComplete="new-password" />
+                    </div>
+                    <button style={{ ...S.primaryBtn, marginTop: "14px" }} disabled={saving}>{saving ? "Saving..." : "Change password"}</button>
+                </form>
             </div>
         </>
     );
@@ -870,6 +1021,7 @@ function AdminDashboard() {
                             {tab === "appointments" && <AppointmentsTab appointments={data.appointments} />}
                             {tab === "labs" && <LabsTab bookings={data.labBookings} api={api} onBookingUpdated={patchLab} flash={flash} />}
                             {tab === "messages" && <MessagesTab messages={data.messages} />}
+                            {tab === "account" && <AccountTab api={api} flash={flash} />}
                         </>
                     )}
                 </div>
@@ -945,6 +1097,14 @@ const S = {
     select: { padding: "10px 12px", border: "1px solid #E2E8F0", borderRadius: "8px", fontSize: "13.5px", fontFamily: "inherit", background: "#fff" },
     primaryBtn: { background: "#0B5FA5", color: "#fff", border: "none", padding: "10px 20px", borderRadius: "20px", fontSize: "13px", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" },
     dangerBtn: { background: "none", border: "1px solid #DC2626", color: "#DC2626", padding: "6px 14px", borderRadius: "16px", fontSize: "12px", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" },
+
+    pageHead: { display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "14px", marginBottom: "22px" },
+    fieldLabel: { display: "block", fontSize: "12.5px", fontWeight: 600, color: "#374151" },
+    actions: { display: "flex", gap: "8px", justifyContent: "flex-end", whiteSpace: "nowrap" },
+    ghostBtn: { background: "#fff", border: "1px solid #CBD5E1", color: "#374151", padding: "6px 14px", borderRadius: "16px", fontSize: "12px", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" },
+    nameCell: { display: "flex", alignItems: "center", gap: "10px" },
+    accountGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "20px", alignItems: "start" },
+    profileRow: { display: "flex", justifyContent: "space-between", gap: "12px", padding: "10px 0", borderBottom: "1px solid #F0F4F8", fontSize: "13.5px", overflowWrap: "anywhere" },
 
     msgTop: { display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", marginBottom: "10px" },
     msgBody: { margin: 0, whiteSpace: "pre-wrap", color: "#374151", fontSize: "14px", lineHeight: 1.7 },

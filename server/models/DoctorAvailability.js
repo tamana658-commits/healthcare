@@ -1,5 +1,6 @@
 // server/models/DoctorAvailability.js
 const pool = require('../config/db');
+const User = require('./User');
 const Appointment = require('./Appointment');
 
 const DoctorAvailability = {
@@ -58,6 +59,7 @@ const DoctorAvailability = {
     // chips for days the doctor never set hours on at all, instead of
     // making the patient click each date to discover it's empty.
     async getDaysWithAvailability(doctorId) {
+        if (!(await User.isActive(doctorId))) return [];
         const [rows] = await pool.query(
             'SELECT DISTINCT day_of_week FROM doctor_availability WHERE doctor_id = ? ORDER BY day_of_week',
             [doctorId]
@@ -81,6 +83,8 @@ const DoctorAvailability = {
     // Using one function for both means the picker and the enforcement
     // can never drift apart from each other.
     async getBookableSlots(doctorId, dateStr) {
+        // A disabled doctor has no slots, so nobody can book them.
+        if (!(await User.isActive(doctorId))) return [];
         const dayOfWeek = new Date(`${dateStr}T00:00:00`).getDay(); // 0=Sun..6=Sat
         const windows = await this.findByDoctorAndDay(doctorId, dayOfWeek);
         if (windows.length === 0) return [];

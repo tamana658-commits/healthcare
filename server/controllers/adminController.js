@@ -347,3 +347,68 @@ exports.updateLabBookingStatus = async (req, res) => {
         res.status(500).json({ message: 'Server error while updating the lab booking.' });
     }
 };
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const clean = (v) => String(v ?? '').trim();
+
+// Admin edits a doctor's details.
+exports.updateDoctor = async (req, res) => {
+    const doctor = await User.findById(req.params.id);
+    if (!doctor || doctor.role !== 'doctor') return res.status(404).json({ message: 'Doctor not found.' });
+
+    const name = clean(req.body.name);
+    const email = clean(req.body.email);
+    const phone = clean(req.body.phone);
+    const specialty = clean(req.body.specialty) || null;
+    const city = clean(req.body.city) || null;
+    const fee = clean(req.body.consultation_fee);
+
+    if (!name || !email || !phone) return res.status(400).json({ message: 'Name, email and phone are required.' });
+    if (name.length > 100 || email.length > 150) return res.status(400).json({ message: 'Name or email is too long.' });
+    if (!EMAIL_REGEX.test(email)) return res.status(400).json({ message: 'Please enter a valid email address.' });
+    if (!PHONE_REGEX.test(phone)) return res.status(400).json({ message: 'Phone number must be exactly 10 digits.' });
+    if (fee !== '' && !(Number(fee) >= 0 && Number(fee) <= 100000)) {
+        return res.status(400).json({ message: 'Fee must be between 0 and 100000.' });
+    }
+
+    const sameEmail = await User.findByEmail(email);
+    if (sameEmail && sameEmail.user_id !== doctor.user_id) return res.status(409).json({ message: 'Email already registered.' });
+    const samePhone = await User.findByPhone(phone);
+    if (samePhone && samePhone.user_id !== doctor.user_id) return res.status(409).json({ message: 'Phone number already registered.' });
+
+    await User.updateDoctorByAdmin(doctor.user_id, {
+        name, email, phone, specialty, city,
+        consultation_fee: fee === '' ? null : Number(fee),
+    });
+    res.json({ message: `Dr. ${name} updated.` });
+};
+
+// Disable (or re-enable) a doctor. A disabled doctor can't log in and can't be
+// booked. Their history and existing appointments are kept.
+exports.setDoctorStatus = async (req, res) => {
+    const { active } = req.body;
+    if (typeof active !== 'boolean') return res.status(400).json({ message: 'active must be true or false.' });
+
+    const doctor = await User.findById(req.params.id);
+    if (!doctor || doctor.role !== 'doctor') return res.status(404).json({ message: 'Doctor not found.' });
+
+    await User.setActive(doctor.user_id, active);
+    // Drop any live chat or video connection straight away.
+    if (!active) req.app.get('io')?.in(`user_${doctor.user_id}`).disconnectSockets(true);
+
+    res.json({ message: `Dr. ${doctor.name} ${active ? 'enabled' : 'disabled'}.` });
+};
+
+exports.updateMedicine = async (req, res) => {
+    if (!(await Medicine.findById(req.params.id))) return res.status(404).json({ message: 'Medicine not found.' });
+
+    const name = clean(req.body.name);
+    const category = clean(req.body.category);
+    const pack = clean(req.body.pack);
+    const price = Number(req.body.price);
+    if (!name || !category || !pack) return res.status(400).json({ message: 'All fields are required.' });
+    if (!(price > 0 && price <= 1000000)) return res.status(400).json({ message: 'Price must be a positive number.' });
+
+    const medicine = await Medicine.update(req.params.id, { name, category, pack, price });
+    res.json({ message: `${name} updated.`, medicine });
+};
