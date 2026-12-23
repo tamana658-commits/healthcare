@@ -17,6 +17,7 @@ const {
     updateOrderFulfillment,
     updateLabBookingStatus,
 } = require('../controllers/adminController');
+const { adminCancelAppointment } = require('../controllers/appointmentController');
 const verifyToken = require('../middlewares/authMiddleware');
 const requireRole = require('../middlewares/roleMiddleware');
 
@@ -34,6 +35,7 @@ router.get('/analytics', verifyToken, requireRole('admin'), getDashboardStats);
 router.get('/orders', verifyToken, requireRole('admin'), getAllOrders);
 router.patch('/orders/:id/fulfillment', verifyToken, requireRole('admin'), updateOrderFulfillment);
 router.get('/appointments', verifyToken, requireRole('admin'), getAllAppointments);
+router.patch('/appointments/:id/cancel', verifyToken, requireRole('admin'), adminCancelAppointment);
 
 // NEW — admin-wide view of every lab test booking, backing the Lab
 // Bookings tab in AdminDashboard.js.

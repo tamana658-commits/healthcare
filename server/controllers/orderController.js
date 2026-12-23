@@ -4,6 +4,8 @@ const Razorpay = require('razorpay');
 const Cart = require('../models/Cart');
 const Order = require('../models/Order');
 const Membership = require('../models/Membership');
+const User = require('../models/User');
+const { sendOrderPlacedEmails } = require('../services/emailService');
 const { MEMBER_DISCOUNT_PERCENT } = require('../config/membership');
 
 const razorpay = new Razorpay({
@@ -143,6 +145,15 @@ exports.verifyPayment = async (req, res) => {
             }
         } catch (cleanupErr) {
             console.error('Cart cleanup after payment failed (order is still paid):', cleanupErr);
+        }
+
+        // Fire-and-forget: a mail problem must never fail a paid order.
+        try {
+            const customer = await User.findById(req.user.user_id);
+            const items = await Order.findItemsByOrderId(order.order_id);
+            if (customer) sendOrderPlacedEmails({ customer, order: updatedOrder, items });
+        } catch (mailErr) {
+            console.error('Order confirmation email failed (order is still paid):', mailErr);
         }
 
         res.status(200).json({

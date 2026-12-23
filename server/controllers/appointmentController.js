@@ -552,3 +552,39 @@ exports.getVideoLink = async (req, res) => {
         res.status(500).json({ message: 'Server error while preparing the video call.' });
     }
 };
+
+// Admin-only — cancel any appointment that isn't finished, for example when a
+// doctor has left. Same rules as a patient or doctor cancelling: a paid
+// booking is refunded through Razorpay FIRST, and if that fails nothing changes.
+exports.adminCancelAppointment = async (req, res) => {
+    try {
+        const appointment = await Appointment.findById(req.params.id);
+        if (!appointment) {
+            return res.status(404).json({ message: 'Appointment not found.' });
+        }
+        if (appointment.status === 'cancelled' || appointment.status === 'completed') {
+            return res.status(400).json({ message: `Appointment is already ${appointment.status}.` });
+        }
+
+        const refundOk = await refundIfPaid(appointment, 'Cancelled by clinic admin');
+        if (!refundOk) {
+            return res.status(502).json({ message: REFUND_FAILED_MESSAGE });
+        }
+
+        const updated = await Appointment.updateStatus(req.params.id, 'cancelled');
+        syncAppointmentCancelled(appointment);
+
+        // An unpaid hold was never announced as a booking, so stay quiet about it.
+        if (appointment.payment_status !== 'created') {
+            sendAppointmentStatusEmails({ appointment: updated, status: 'cancelled', cancelledBy: 'admin' });
+        }
+
+        const message = updated.payment_status === 'refunded'
+            ? `Appointment cancelled and ₹${updated.amount_paid} refunded. The patient and doctor were emailed.`
+            : 'Appointment cancelled. The patient and doctor were emailed.';
+        res.status(200).json({ message, appointment: updated });
+    } catch (err) {
+        console.error('Admin cancel appointment error:', err);
+        res.status(500).json({ message: 'Server error while cancelling appointment.' });
+    }
+};

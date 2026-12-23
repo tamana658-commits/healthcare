@@ -6,6 +6,7 @@ const LabBooking = require('../models/LabBooking');
 const User = require('../models/User');
 const Appointment = require('../models/Appointment');
 const { refundPayment } = require('../services/refundService');
+const { sendLabBookedEmails } = require('../services/emailService');
 
 const razorpay = new Razorpay({
     key_id: process.env.Test_API_Key,
@@ -190,6 +191,8 @@ exports.verifyBookingPayment = async (req, res) => {
                 message: 'This booking was cancelled before your payment finished. Your payment has been refunded (5–7 working days).',
             });
         }
+
+        sendLabBookedEmails({ booking: updated });
 
         res.status(200).json({
             message: `Booking confirmed. ₹${updated.price} paid — our team will contact you to confirm sample pickup.`,

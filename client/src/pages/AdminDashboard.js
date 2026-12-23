@@ -346,7 +346,7 @@ function FragmentRow({ children }) {
 /* ------------------------------------------------------------------ */
 /* Appointments                                                        */
 /* ------------------------------------------------------------------ */
-function AppointmentsTab({ appointments }) {
+function AppointmentsTab({ appointments, api, reload, flash }) {
     const [status, setStatus] = useState("all");
     const [payment, setPayment] = useState("all");
     const [when, setWhen] = useState("all");
@@ -383,6 +383,19 @@ function AppointmentsTab({ appointments }) {
         );
     });
     const view = paginate(rows, page);
+    const [cancelling, setCancelling] = useState(null);
+
+    const cancel = async (a) => {
+        const refund = a.payment_status === "paid" ? ` ${money(a.amount_paid)} will be refunded to the patient.` : "";
+        if (!window.confirm(`Cancel appointment #${a.appointment_id} for ${a.patient_name} with Dr. ${a.doctor_name}?${refund} The patient and doctor will be emailed.`)) return;
+        setCancelling(a.appointment_id);
+        try {
+            const { ok, body } = await api(`/admin/appointments/${a.appointment_id}/cancel`, { method: "PATCH" });
+            flash(ok ? "success" : "error", body.message || (ok ? "Appointment cancelled." : "Could not cancel."));
+            if (ok) reload();
+        } catch (err) { flash("error", "Could not connect to server."); }
+        finally { setCancelling(null); }
+    };
 
     return (
         <>
@@ -436,6 +449,12 @@ function AppointmentsTab({ appointments }) {
                                                         <p style={S.muted}>{a.patient_name} · {a.patient_phone}<br />{a.patient_email}</p>
                                                         <p style={S.detailHeading}>Reason for visit</p>
                                                         <p style={S.muted}>{a.reason || "Not provided"}</p>
+                                                        {a.status !== "cancelled" && a.status !== "completed" && (
+                                                            <button type="button" style={{ ...S.dangerBtn, marginTop: "10px" }}
+                                                                disabled={cancelling === a.appointment_id} onClick={() => cancel(a)}>
+                                                                {cancelling === a.appointment_id ? "Cancelling..." : "Cancel appointment"}
+                                                            </button>
+                                                        )}
                                                     </div>
                                                     <div>
                                                         <p style={S.detailHeading}>Payment</p>
@@ -1018,7 +1037,7 @@ function AdminDashboard() {
                             {tab === "doctors" && <DoctorsTab doctors={data.doctors} api={api} reload={loadAll} flash={flash} />}
                             {tab === "medicines" && <MedicinesTab medicines={data.medicines} api={api} reload={loadAll} flash={flash} />}
                             {tab === "orders" && <OrdersTab orders={data.orders} api={api} onOrderUpdated={patchOrder} flash={flash} />}
-                            {tab === "appointments" && <AppointmentsTab appointments={data.appointments} />}
+                            {tab === "appointments" && <AppointmentsTab appointments={data.appointments} api={api} reload={loadAll} flash={flash} />}
                             {tab === "labs" && <LabsTab bookings={data.labBookings} api={api} onBookingUpdated={patchLab} flash={flash} />}
                             {tab === "messages" && <MessagesTab messages={data.messages} />}
                             {tab === "account" && <AccountTab api={api} flash={flash} />}

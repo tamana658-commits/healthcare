@@ -369,7 +369,9 @@ function sendAppointmentStatusEmails({ appointment, status, cancelledBy }) {
     const refundLine = refunded
         ? `<p>A refund of &#8377;${escapeHtml(appointment.amount_paid)} has been started. It should reach your original payment method in about 5–7 working days.</p>`
         : '';
-    const who = cancelledBy === 'doctor' ? `Dr. ${doctorName}` : 'you';
+    const who = cancelledBy === 'doctor' ? `Dr. ${doctorName}`
+        : cancelledBy === 'admin' ? 'the clinic'
+        : 'you';
 
     sendMail({
         to: appointment.patient_email,
@@ -386,7 +388,7 @@ function sendAppointmentStatusEmails({ appointment, status, cancelledBy }) {
         subject: 'Appointment cancelled',
         html: `
             <p>Hi Dr. ${doctorName},</p>
-            <p>The appointment with <strong>${patientName}</strong> was cancelled by ${cancelledBy === 'doctor' ? 'you' : 'the patient'}.</p>
+            <p>The appointment with <strong>${patientName}</strong> was cancelled by ${cancelledBy === 'doctor' ? 'you' : cancelledBy === 'admin' ? 'the clinic admin' : 'the patient'}.</p>
             ${whenLine}
         `,
     });
@@ -424,7 +426,59 @@ function sendPrescriptionEmail({ appointment, isUpdate }) {
     });
 }
 
+/** Sent right after a medicine order is paid. */
+function sendOrderPlacedEmails({ customer, order, items }) {
+    const rows = items.map((i) =>
+        `<li>${escapeHtml(i.name)} &times; ${escapeHtml(i.quantity)}</li>`).join('');
+    sendMail({
+        to: customer.email,
+        subject: `Thank you! Your ApolloCare order #${oneLine(order.order_id)} is confirmed`,
+        html: `
+            <p>Hi ${escapeHtml(customer.name)},</p>
+            <p>We received your payment of &#8377;${escapeHtml(order.total_amount)}. Your order is being prepared.</p>
+            <ul>${rows}</ul>
+            <p>We'll email you again when it ships. You can follow it under My Orders.</p>
+        `,
+    });
+    sendMail({
+        to: ADMIN_EMAIL,
+        subject: `New paid order #${oneLine(order.order_id)}`,
+        html: `
+            <p>A medicine order was just paid and needs to be shipped.</p>
+            <p><strong>Customer:</strong> ${escapeHtml(customer.name)} (${escapeHtml(customer.email)})</p>
+            <p><strong>Total:</strong> &#8377;${escapeHtml(order.total_amount)}</p>
+            <ul>${rows}</ul>
+        `,
+    });
+}
+
+/** Sent right after a lab booking is paid. `booking` is the LabBooking row (with patient_* and test_name). */
+function sendLabBookedEmails({ booking }) {
+    sendMail({
+        to: booking.patient_email,
+        subject: `Your lab test "${oneLine(booking.test_name)}" is booked`,
+        html: `
+            <p>Hi ${escapeHtml(booking.patient_name)},</p>
+            <p>We received your payment of &#8377;${escapeHtml(booking.price)}. Our team will contact you to confirm sample pickup.</p>
+            <p><strong>Test:</strong> ${escapeHtml(booking.test_name)}</p>
+            <p>You can follow it any time under Lab Bookings.</p>
+        `,
+    });
+    sendMail({
+        to: ADMIN_EMAIL,
+        subject: `New paid lab booking #${oneLine(booking.booking_id)}`,
+        html: `
+            <p>A lab test was just paid and needs a pickup to be arranged.</p>
+            <p><strong>Patient:</strong> ${escapeHtml(booking.patient_name)} (${escapeHtml(booking.patient_email)})</p>
+            <p><strong>Test:</strong> ${escapeHtml(booking.test_name)}</p>
+            <p><strong>Paid:</strong> &#8377;${escapeHtml(booking.price)}</p>
+        `,
+    });
+}
+
 module.exports = {
+    sendOrderPlacedEmails,
+    sendLabBookedEmails,
     sendAppointmentStatusEmails,
     sendPrescriptionEmail,
     sendLabStatusEmail,
